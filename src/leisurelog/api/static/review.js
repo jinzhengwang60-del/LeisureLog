@@ -13,21 +13,23 @@ function hm(value) {
   const h = Math.floor(n / 60), m = n % 60;
   return h ? (m ? `${h} 小时 ${m} 分` : `${h} 小时`) : `${m} 分`;
 }
+let prior = "上周";
 function compare(now, before) {
   if (!before && !now) return "两周均无计入时长";
-  if (!before) return "上周没有计入时长";
+  if (!before) return `${prior}没有计入时长`;
   const diff = now - before;
-  if (Math.abs(diff) < 300 || Math.abs(diff) < before * 0.05) return "和上周差不多";
-  return `比上周${diff > 0 ? "多" : "少"} ${hm(Math.abs(diff))}`;
+  if (Math.abs(diff) < 300 || Math.abs(diff) < before * 0.05) return `和${prior}差不多`;
+  return `比${prior}${diff > 0 ? "多" : "少"} ${hm(Math.abs(diff))}`;
 }
 let week = new URLSearchParams(location.search).get("week"), ticket = 0;
 
 function summary(data) {
   const span = data.is_current ? "这周到目前为止" : "这一周";
   if (!data.activity_seconds) return `${span}还没有计入的电脑活动。`;
-  const parts = [`${span}记录了 ${hm(data.activity_seconds)} 的电脑活动，${compare(data.activity_seconds, data.previous_activity_seconds)}。`];
+  const parts = [`${span}记录了 ${hm(data.activity_seconds)}的电脑活动，${compare(data.activity_seconds, data.previous_activity_seconds)}。`];
   const top = data.all_top_activities[0];
   if (top) parts.push(`花时间最多的是「${nameOf(top)}」，${hm(top.active_seconds)}，在 ${top.days} 天出现过。`);
+  if (top?.example) parts.push(`其中一条窗口记录是「${top.example}」。`);
   if (data.project_count) parts.push(`活动涉及 ${data.project_count} 个项目。`);
   return parts.join("");
 }
@@ -80,11 +82,15 @@ function renderLists(data) {
 
 function render(data) {
   week = data.week_start;
+  const elapsed = data.all_days.filter(d => !d.future).length;
+  prior = elapsed < 7 ? (elapsed === 1 ? "上周一" : "上周一至" + WEEKDAYS[elapsed - 1]) : "上周";
+  $("purpose-compare").textContent = `和${prior}比较`;
+  $("month-link").href = "/review/month" + (data.is_current ? "" : "?month=" + week.slice(0, 7));
   $("week-title").textContent = data.is_current ? "这一周" : `${shortDate(week)} – ${shortDate(data.week_end)}`;
   $("week-label").textContent = `每周回顾 · ${week} 至 ${data.week_end}`;
   document.title = `${shortDate(week)}–${shortDate(data.week_end)} · 每周回顾 · LeisureLog`;
   $("summary").textContent = summary(data); $("leisure").textContent = hm(data.activity_seconds);
-  $("leisure-compare").textContent = `${compare(data.activity_seconds, data.previous_activity_seconds)}（上周 ${hm(data.previous_activity_seconds)}）`;
+  $("leisure-compare").textContent = `${compare(data.activity_seconds, data.previous_activity_seconds)}（${prior} ${hm(data.previous_activity_seconds)}）`;
   const days = data.all_days.filter(d => !d.future && d.active_seconds > 0).length;
   $("daily").textContent = days ? hm(data.activity_seconds / days) : "—";
   $("daily-note").textContent = days ? `${days} 天有计入的活动` : "这一周没有计入的活动";

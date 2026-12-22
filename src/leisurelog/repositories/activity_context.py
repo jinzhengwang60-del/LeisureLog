@@ -247,6 +247,32 @@ class SQLiteContext:
             "days": grouped(row.day),
         }
 
+    def portrait_rows(self, start, end):
+        row = DailyActivityRow
+        query = (
+            select(row.day, row.app, row.category, row.purpose, row.project_id,
+                   row.content, row.active_seconds, SessionRow.start_time)
+            .join(SessionRow, row.session_id == SessionRow.id)
+            .where(row.day >= start, row.day <= end, row.active_seconds > 0)
+            .order_by(row.day, row.session_id)
+            .execution_options(yield_per=512)
+        )
+        return self.db.execute(query).mappings()
+
+    def recap_rows(self, start, end):
+        row = DailyActivityRow
+        query = (
+            select(
+                row.day, row.app, row.content, row.project_id, row.active_seconds,
+                row.category, row.purpose,
+                row.session_id, SessionRow.title,
+            )
+            .join(SessionRow, row.session_id == SessionRow.id)
+            .where(row.day >= start, row.day <= end, row.active_seconds > 0)
+            .order_by(row.day, SessionRow.start_time, row.session_id)
+        )
+        return self.db.execute(query).mappings()
+
     def week_facts(self, start, end):
         row = DailyActivityRow
         condition = [row.day >= start, row.day <= end]

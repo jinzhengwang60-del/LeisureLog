@@ -1,0 +1,60 @@
+/* The month page inherits typography, light/dark tokens and navigation from the active skin. */
+.monthbook{max-width:1152px;margin:auto;padding-top:26px;font-variant-numeric:tabular-nums}
+.book-toolbar,.book-picker,.book-arrows,.book-subhead,.book-toggle,.book-scale{display:flex;align-items:center;gap:10px}
+.book-toolbar,.book-subhead,.book-scale{justify-content:space-between}
+.book-toolbar{flex-wrap:wrap;margin-bottom:20px}
+.book-picker{font-weight:600;font-size:16px}
+.book-picker input{font-weight:400}
+.book-cover,.book-page,.book-chapter{border:1px solid var(--rule);border-radius:var(--radius);background:var(--sheet)}
+.book-cover{display:grid;grid-template-columns:1.16fr 1fr;gap:5%;align-items:center;padding:30px 34px;background:linear-gradient(112deg,var(--sheet) 28%,var(--wash))}
+.monthbook p{margin:0}
+.book-kicker,.book-label,.book-scale,.book-chapter small{font-size:12px;letter-spacing:.04em;color:var(--muted)}
+.book-heading h1{font-size:clamp(30px,4vw,44px);margin:8px 0 13px;letter-spacing:-.04em}
+#overview{font-size:17px;font-weight:600}
+#compare,.book-subhead p,.monthbook .footnote,#signal{font-size:13px;line-height:1.75;color:var(--muted);margin-top:5px}
+.book-plot{min-width:0}
+#sticks{display:flex;align-items:flex-end;height:106px;gap:clamp(2px,.35vw,5px);background:repeating-linear-gradient(to top,var(--rule) 0 1px,transparent 1px 33.33%)}
+#sticks i{display:block;flex:1;background:var(--rule-strong);border-radius:4px 4px 0 0}
+#sticks .tone0,.book-chapter:first-child:before{background:var(--c-reading)}
+#sticks .tone1,.book-chapter:nth-child(2):before{background:var(--c-game)}
+#sticks .tone2,.book-chapter:nth-child(3):before{background:var(--accent)}
+.book-scale{margin-top:7px;font-size:11px}
+.book-subhead{margin:28px 0 14px;align-items:flex-end}
+.book-subhead a,.book-toggle{flex-shrink:0;font-size:13px}
+.book-toggle{cursor:pointer;gap:5px;color:var(--ink-2)}
+.book-toggle input{min-height:0;width:15px;height:15px;accent-color:var(--accent)}
+#chapters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+.book-chapter,.book-day{position:relative;min-width:0;display:flex;flex-direction:column;color:var(--ink);text-decoration:none}
+.book-chapter{padding:20px 22px;gap:5px;overflow:hidden}
+.book-chapter:before{content:"";position:absolute;top:0;left:22px;width:40px;height:4px;border-radius:0 0 4px 4px}
+.book-chapter strong{font-size:18px;line-height:1.48;overflow-wrap:anywhere;margin:5px 0}
+.book-chapter p{font-size:14px;font-weight:500}
+.book-chapter small{margin-top:auto;padding-top:6px;overflow-wrap:anywhere}
+a.book-chapter:hover,a.book-day:hover{background:var(--row-hover);outline:2px solid var(--accent);outline-offset:-2px}
+.book-page{padding:12px 16px 16px}
+.book-week,#calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.book-week{font-size:12px;text-align:center;padding:3px 0 10px;color:var(--muted)}
+.book-day{padding:9px 11px;min-height:85px;background:var(--wash);border-radius:calc(var(--radius) * .6);line-height:1.7}
+a.book-day{background:color-mix(in srgb,var(--accent) var(--weight),var(--sheet))}
+.book-day span{font-weight:600;font-size:12px}
+.book-day strong{font-size:13px;line-height:1.5;margin-top:4px}
+.book-day small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2);font-size:11px}
+.book-day[aria-current]{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.monthbook .blank{color:var(--muted)}
+.monthbook .later{opacity:.38}
+.monthbook .footnote{font-size:12px;margin-top:16px}
+@media(max-width:760px){
+  .book-cover{grid-template-columns:1fr;gap:18px;padding:21px}
+  .book-toolbar{gap:12px}
+  #sticks{height:68px}
+  .book-subhead{align-items:start;gap:8px;flex-wrap:wrap}
+  #chapters{grid-template-columns:1fr;gap:10px}
+  .book-chapter{padding:14px 18px;gap:1px}
+  .book-day{padding:5px;min-height:64px}
+  .book-day strong{font-size:11px}
+  .book-day small{display:none}
+  .book-page{padding:7px}
+  .book-week,#calendar{gap:3px}
+  .book-arrows{gap:5px}
+  .book-arrows button{padding:6px 11px}
+}
