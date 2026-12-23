@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>一周体验 · LeisureLog</title>
+  <script src="/static/appearance-init.js?v=art2"></script>
+  <script src="/static/sky-clock.js?v=1"></script>
+  <link id="skin-stylesheet" rel="stylesheet" href="/static/style.css?v=art2">
+  <script>LeisureAppearance.initializeSkin(document.getElementById("skin-stylesheet"));</script>
+  <link rel="stylesheet" href="/static/appearance.css?v=motion1">
+  <link rel="stylesheet" href="/static/demo.css?v=1">
+  <script type="module" src="/static/theme.js?v=motion2"></script>
+  <script type="module" src="/static/demo.js?v=1"></script>
+</head>
+<body data-page="demo">
+  <header class="trial-bar">
+    <strong class="brand">LeisureLog</strong><span class="trial-tag">示例数据</span>
+    <button id="theme-toggle" class="theme-toggle"><span>界面风格</span></button>
+    <a id="exit" href="/">退出体验 ↗</a>
+  </header>
+  <main id="trial">
+    <p id="load" role="status">正在整理七天示例…</p>
+    <div id="week" hidden>
+      <section class="trial-week" aria-label="一周回顾">
+        <div class="trial-overview">
+          <div>
+            <p class="eyebrow">每周回顾　·　2026 年 6 月 1–7 日</p>
+            <h1 id="total"></h1>
+            <p id="deduction"></p>
+          </div>
+          <canvas id="cat" width="900" height="540" aria-hidden="true"></canvas>
+        </div>
+        <div>
+          <div id="days" role="group" aria-label="选择日期查看当天的活动"></div>
+          <div id="legend"></div>
+        </div>
+      </section>
+      <section class="trial-project">
+        <div><p class="eyebrow">本周项目时长</p><h2>数据库课程设计　<strong id="amount"></strong></h2></div>
+        <div class="trial-actions">
+          <button id="preview">预览分类规则</button>
+          <button id="undo" disabled>撤销上一步</button><button id="reset" disabled>重置</button>
+        </div>
+      </section>
+      <p id="hint" role="status"></p>
+      <section aria-labelledby="selected">
+        <div class="trial-heading"><h2 id="selected"></h2><span id="day-total"></span></div>
+        <div id="entries"></div>
+      </section>
+      <p class="footnote">这是虚构的一周，使用 LeisureLog 的计时和归类逻辑。修改只在本页生效，刷新或退出即重置。体验不会连接采集器，也不会改变本机的同步设置。</p>
+    </div>
+    <p id="problem" role="alert" hidden>暂时无法读取示例，已保留上一次结果。<button id="retry">重试</button></p>
+  </main>
+  <dialog id="editor" aria-labelledby="edit-title">
+    <form id="edit-form">
+      <div class="dialog-head"><h2 id="edit-title"></h2><button type="button" data-close aria-label="关闭">✕</button></div>
+      <p id="detail"></p>
+      <label>活动用途<select id="purpose"></select></label>
+      <label><input type="checkbox" id="related"> 计入「数据库课程设计」</label>
+      <div class="trial-actions"><button class="primary">保存修改</button><button type="button" data-close>取消</button></div>
+    </form>
+  </dialog>
+  <dialog id="rules" aria-labelledby="rules-title">
+    <div class="dialog-head"><h2 id="rules-title">哪些视频会被算作学习？</h2><button data-close aria-label="关闭">✕</button></div>
+    <p>两条视频来自同一个网站。选择一种匹配范围，试着把课程归入「数据库课程设计」。</p>
+    <div id="choices"></div>
+    <p>重新选择会替换上一条示例规则，并将课程视频设为学习。其他手动修改会保留。</p>
+    <div class="trial-actions"><button id="apply-rule" class="primary">应用到示例</button><button data-close>取消</button></div>
+  </dialog>
+</body>
+</html>

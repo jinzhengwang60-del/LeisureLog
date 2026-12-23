@@ -20,6 +20,7 @@ from leisurelog.analysis_integration import (
 )
 from leisurelog.api.activity_context import router as activity_context_router
 from leisurelog.api.dashboard import router as dashboard_router
+from leisurelog.api.demo import router as demo_router
 from leisurelog.api.game_catalog import router as game_catalog_router
 from leisurelog.api.library import router as library_router
 from leisurelog.api.plugin_features import install_feature_routes
@@ -174,6 +175,7 @@ def create_app(
 
     app.include_router(router)
     app.include_router(dashboard_router)
+    app.include_router(demo_router)
     app.include_router(storage_router)
     app.include_router(statistics_router)
     app.include_router(library_router)

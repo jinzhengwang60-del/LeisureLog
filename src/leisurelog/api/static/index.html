@@ -20,7 +20,7 @@
   <header class="top">
     <a class="brand" href="/"><svg class="logo" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5"/><path d="M11 11V3.5A7.5 7.5 0 0 1 18.1 13.4Z"/></svg>LeisureLog</a>
     <nav class="site-nav" aria-label="页面"><a href="/" aria-current="page">活动记录</a><a href="/review">每周回顾</a><a href="/review/month">月度回顾</a><a href="/unclassified">待确认</a><a href="/statistics">统计与趋势</a><a href="/projects">项目</a><span data-plugin-navigation></span><a href="/library">玩过看过</a><a href="/plugins">插件管理</a></nav><button class="theme-toggle" id="theme-toggle" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4Z"/></svg><span>跟随系统</span></button>
-    <details class="tools"><summary>数据与设置</summary><div class="tools-menu"><button id="games-setup">Playnite 游戏库</button><button id="browser-setup">浏览器接入</button><button id="manage-rules">内容识别规则</button><button id="manage-context">规则与修改记录</button><button id="reload-rules">重新读取规则文件</button><button id="storage">存储与备份</button></div></details>
+    <details class="tools"><summary>数据与设置</summary><div class="tools-menu"><a href="/demo" style="padding:7px 12px;font-size:13px">体验示例 →</a><button id="games-setup">Playnite 游戏库</button><button id="browser-setup">浏览器接入</button><button id="manage-rules">内容识别规则</button><button id="manage-context">规则与修改记录</button><button id="reload-rules">重新读取规则文件</button><button id="storage">存储与备份</button></div></details>
   </header>
   <main>
     <section class="day-head">
@@ -58,7 +58,7 @@
     <section class="records">
       <div class="section-head"><div><h2>活动片段<span id="count">0</span></h2><p id="list-note">北京时间，最近的在前。</p></div><div class="batch-tools"><span id="selection-count" role="status">未选择活动</span><button id="batch-context" type="button" disabled>批量修改归属</button><button id="clear-selection" type="button" disabled>取消选择</button></div></div>
       <div class="table-wrap"><table><thead><tr><th class="selection-cell"><input id="select-page" type="checkbox" aria-label="选择本页活动"></th><th>时间</th><th>应用与内容</th><th>类型</th><th class="num">原始</th><th class="num">计入</th><th>时长构成</th><th><span class="sr-only">详情</span></th></tr></thead><tbody id="rows"></tbody></table></div>
-      <div id="empty" class="empty" hidden><h3>这一天没有匹配的活动</h3><p>换个日期或清除筛选。只要 ActivityWatch 和 LeisureLog 在运行，新记录会每分钟自动同步进来。</p></div>
+      <div id="empty" class="empty" hidden><h3>这一天没有匹配的活动</h3><p>换个日期、清除筛选，或检查同步状态。也可以先<a href="/demo">体验一周示例</a>。</p></div>
       <footer class="pagination"><span id="page-label">—</span><div><button id="prev-page">上一页</button><button id="next-page">下一页</button></div></footer>
     </section>
     <p class="footnote">记录以电脑前台窗口为依据；网页来源用于补充内容。“用途待确认”表示还不能判断你在做什么；“状态待确认”表示缺少键鼠活动依据。用途与项目可以在活动详情中修改。不同设备与重叠来源尚未排重。</p>
