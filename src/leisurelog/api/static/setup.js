@@ -23,7 +23,6 @@ async function load() {
 async function check() {
   $("check-aw").disabled = true;
   $("aw-status").textContent = "正在检查本机连接…";
-  $("aw-status").textContent = "正在检查本机连接…";
   try {
     const result = await request("/_desktop/activitywatch");
     $("aw-status").textContent = result.connected ? "已连接本机 ActivityWatch" : "还没有连接到 ActivityWatch";
