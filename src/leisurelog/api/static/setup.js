@@ -16,7 +16,9 @@ async function load() {
   $("running-settings").hidden = !state.setup_completed;
   $("sync-label").textContent = state.sync.enabled ? "自动同步已开启" : "自动同步已停止";
   $("toggle-sync").textContent = state.sync.enabled ? "停止自动同步" : "开启自动同步";
-  $("sync-error").textContent = state.sync.last_error ? "最近一次同步没有完成，请检查 ActivityWatch 是否正在运行。" : "记录会每分钟自动整理一次。";
+  $("sync-error").textContent = !state.sync.enabled
+    ? "已停止导入。ActivityWatch 可能仍在记录，重新开启后会从上次成功同步的位置继续导入。"
+    : state.sync.last_error ? "最近一次同步没有完成，请检查 ActivityWatch 是否正在运行。" : "记录会每分钟自动整理一次。";
 }
 async function check() {
   $("check-aw").disabled = true;
@@ -35,7 +37,7 @@ async function check() {
       item.textContent = count ? `✓ ${label}已就绪` : `○ ${missing}`;
       return item;
     }));
-  } finally { $("check-aw").disabled = false; }
+  } finally { $("check-aw").disabled = false; $("check-aw").textContent = "重新检查"; }
 }
 $("consent").addEventListener("change", () => { $("finish-setup").disabled = !$("consent").checked; });
 $("check-aw").addEventListener("click", () => check().catch(showError));
@@ -55,4 +57,4 @@ $("toggle-sync").addEventListener("click", async () => {
   } catch (error) { showError(error); }
   finally { $("toggle-sync").disabled = false; }
 });
-Promise.all([load(), check()]).catch(showError);
+load().catch(showError);

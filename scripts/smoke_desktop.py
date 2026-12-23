@@ -18,7 +18,10 @@ import httpx
 
 
 class FakeActivityWatch(BaseHTTPRequestHandler):
+    contacted = threading.Event()
+
     def do_GET(self):
+        self.contacted.set()
         path = urlsplit(self.path).path
         if path == "/api/0/buckets/":
             body = {
@@ -119,7 +122,27 @@ def main():
             evidence["checks"].append(
                 "new database initialized without reading activities before consent"
             )
+            assert 'href="/demo"' in client.get("/setup").text
+            assert client.get("/demo").status_code == 200
+            course = {"rule": "title_contains"}
+            doc = {"index": 2, "purpose": "study", "project": True}
+            for choices, minutes in (
+                ({}, 0),
+                (course, 30),
+                ({**course, "edits": [doc]}, 45),
+                (course, 30),
+                ({}, 0),
+            ):
+                report = client.post("/demo/report", json=choices).raise_for_status().json()
+                assert report["exit"] == "/setup"
+                assert report["seconds"] == 590 * 60
+                assert report["project_seconds"] == minutes * 60
+            assert not FakeActivityWatch.contacted.is_set()
+            assert client.get("/api/events").json() == []
+            assert client.get("/_desktop/status").json()["sync"]["enabled"] is False
+            evidence["checks"].append("trial works before consent without contacting ActivityWatch")
             assert client.get("/_desktop/activitywatch").json()["currentwindow"] == 1
+            assert FakeActivityWatch.contacted.is_set()
             for page in (
                 "/setup",
                 "/",
@@ -136,6 +159,11 @@ def main():
                 "appearance-init.js",
                 "setup.js",
                 "setup.css",
+                "demo.css",
+                "demo.js",
+                "month.js",
+                "month.css",
+                "portrait-art.js",
                 "motion.js",
                 "motion.css",
                 "skins/minimal.css",

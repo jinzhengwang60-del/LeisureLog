@@ -86,7 +86,7 @@ def _week(repo, monday: date, today: date) -> dict:
 def review(repo, day: date, today: date, top: int = 8) -> dict:
     monday, sunday = week_of(day)
     current = _week(repo, monday, today)
-    previous = _week(repo, monday - timedelta(days=7), today)
+    previous = _week(repo, monday - timedelta(days=7), today - timedelta(days=7))
     seen_before = set(previous["activities"])
     ranked = sorted(current["activities"].items(), key=lambda kv: -kv[1]["active_seconds"])
     top_activities = [

@@ -1,0 +1,68 @@
+.trial-bar,.trial-project,.trial-actions,.trial-heading,.trial-overview,.trial-row,#legend,#legend span {
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap
+}
+.trial-bar {
+  position:sticky;top:0;z-index:10;background:var(--sheet);border-bottom:1px solid var(--rule);
+  padding:12px max(20px,calc((100vw - 1060px)/2));font-size:13px
+}
+.trial-tag {background:var(--accent-soft);color:var(--ink);padding:3px 10px;border-radius:18px;font-weight:600}
+.trial-bar #theme-toggle {margin-left:auto}
+.trial-bar a {text-decoration:none;font-weight:600}
+#trial {max-width:1100px;padding:28px 20px 60px;font-variant-numeric:tabular-nums}
+.trial-week,.trial-project,#entries {
+  border:1px solid var(--rule);border-radius:var(--radius);background:var(--sheet)
+}
+.trial-week {display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:28px;padding:24px 28px}
+.trial-overview {justify-content:space-between;flex-wrap:nowrap}
+#total {font:700 clamp(26px,3.4vw,44px)/1.3 var(--display);letter-spacing:0;white-space:nowrap}
+#deduction,#day-total,#legend,.trial-row small {font-size:12px;color:var(--muted)}
+#deduction {margin:10px 0 0}
+#cat {width:40%;min-width:0;height:auto}
+#days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+#days button {padding:6px 0;display:grid;justify-items:center;gap:4px;border-color:transparent;background:transparent;font-size:12px;line-height:1.5}
+#days button[aria-pressed=true],#days button:hover {background:var(--wash);border-color:var(--rule-strong)}
+#days button[aria-pressed=true] {color:var(--link);font-weight:700}
+.trial-track {width:46%;height:76px;display:flex;flex-direction:column-reverse;overflow:hidden;border-radius:4px}
+.trial-track i,#legend i {background:var(--tone)}
+#legend {justify-content:center;gap:6px 14px;margin-top:10px}
+#legend span {gap:5px}#legend i {height:9px;width:9px;border-radius:3px}
+.trial-project {justify-content:space-between;margin-top:16px;padding:18px 26px;background:linear-gradient(110deg,var(--wash),var(--sheet))}
+.trial-project .eyebrow {margin:0}
+#amount {color:var(--link);white-space:nowrap}
+.trial-actions {gap:8px}
+#hint {margin:14px 0 22px;font-size:14px;line-height:1.7;color:var(--ink-2);border-left:3px solid var(--accent);padding-left:12px}
+.trial-heading {justify-content:space-between;margin-bottom:10px}
+.trial-row {display:grid;grid-template-columns:100px minmax(0,1fr) 120px auto;gap:18px;padding:14px 24px;font-size:14px}
+.trial-row+.trial-row {border-top:1px solid var(--rule)}
+.trial-row small,.trial-row strong {display:block}
+.trial-row .time {font-size:13px;color:var(--ink-2)}
+.trial-row .trial-actions {justify-content:flex-end;min-width:178px}
+#trial .primary,#rules .primary,#editor .primary {background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+#editor,#rules {max-width:510px}
+#edit-form label,#choices label {display:flex;align-items:center;gap:10px;margin:16px 0;font-size:14px}
+#edit-form select {margin-left:auto;flex:1}
+#edit-form input,#choices input {min-height:0;width:16px;height:16px;accent-color:var(--accent);flex-shrink:0}
+#choices label {padding:14px;border:1px solid var(--rule-strong);border-radius:var(--radius);cursor:pointer}
+#choices label:has(:checked) {background:var(--wash);border-color:var(--accent)}
+#choices small {display:block;color:var(--ink-2);margin-top:4px}
+#problem {color:var(--danger)}
+[data-style=sticker] .trial-week {border:2px solid var(--rule-strong);box-shadow:3px 4px 0 var(--rule)}
+[data-style=sticker] #total {background:linear-gradient(transparent 65%,var(--hl) 65% 90%,transparent 90%)}
+[data-style=arcade] #cat,[data-style=terminal] #cat {image-rendering:pixelated}
+@media(max-width:900px){
+  .trial-week {grid-template-columns:1fr;gap:12px;padding:18px}
+  #cat {width:165px;max-width:38%}
+  .trial-row {grid-template-columns:1fr auto;gap:8px;padding:14px 18px}
+  .trial-row .time {grid-column:1/-1}
+  .trial-row .trial-actions {grid-column:1/-1;min-width:0}
+}
+@media(max-width:540px){
+  #trial {padding:14px 10px 36px}.trial-bar {padding:9px 12px;gap:8px}
+  .trial-bar .brand {display:none}.trial-bar #theme-toggle {font-size:12px;padding:5px 8px}
+  .trial-week,.trial-project {padding:14px 10px}
+  #days {gap:1px}#days button {font-size:11px}
+  .trial-actions button {font-size:12px;padding:7px 9px}
+  .trial-row {padding:12px}.trial-row strong {font-size:13px}
+  .trial-row .trial-actions {justify-content:flex-start}
+  #legend {gap:4px 10px}
+}

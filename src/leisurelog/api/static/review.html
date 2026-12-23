@@ -10,16 +10,16 @@
   <link id="skin-stylesheet" rel="stylesheet" href="/static/style.css?v=art2">
   <script>LeisureAppearance.initializeSkin(document.getElementById("skin-stylesheet"));</script>
   <link rel="stylesheet" href="/static/appearance.css?v=motion1"><link rel="stylesheet" href="/static/statistics.css?v=system1"><link rel="stylesheet" href="/static/review.css?v=2">
-  <script src="/static/review.js?v=motion1" type="module"></script>
+  <script src="/static/review.js?v=month1" type="module"></script>
   <link rel="stylesheet" href="/static/activity-context.css?v=art2">
   <link id="motion-stylesheet" rel="stylesheet" href="/static/motion.css?v=1">
 <script type="module" src="/static/plugin-navigation.js?v=art2"></script>
 </head>
 <body data-page="review">
-  <header class="top"><a class="brand" href="/"><svg class="logo" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5"/><path d="M11 11V3.5A7.5 7.5 0 0 1 18.1 13.4Z"/></svg>LeisureLog</a><nav class="site-nav" aria-label="页面"><a href="/">活动记录</a><a href="/review" aria-current="page">每周回顾</a><a href="/unclassified">待确认</a><a href="/statistics">统计与趋势</a><a href="/projects">项目</a><span data-plugin-navigation></span><a href="/library">玩过看过</a><a href="/plugins">插件管理</a></nav><button class="theme-toggle" id="theme-toggle" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4Z"/></svg><span>跟随系统</span></button></header>
+  <header class="top"><a class="brand" href="/"><svg class="logo" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5"/><path d="M11 11V3.5A7.5 7.5 0 0 1 18.1 13.4Z"/></svg>LeisureLog</a><nav class="site-nav" aria-label="页面"><a href="/">活动记录</a><a href="/review" aria-current="page">每周回顾</a><a href="/review/month">月度回顾</a><a href="/unclassified">待确认</a><a href="/statistics">统计与趋势</a><a href="/projects">项目</a><span data-plugin-navigation></span><a href="/library">玩过看过</a><a href="/plugins">插件管理</a></nav><button class="theme-toggle" id="theme-toggle" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4Z"/></svg><span>跟随系统</span></button></header>
   <main>
     <section class="heading"><div><p class="eyebrow" id="week-label">每周回顾</p><h1 id="week-title">这一周</h1><p class="intro" id="summary">正在整理这一周…</p></div><span class="scope">周一至周日 · 北京时间</span></section>
-    <nav class="week-nav" aria-label="切换周"><button type="button" id="previous-week">‹ 上一周</button><button type="button" id="this-week">本周</button><button type="button" id="next-week">下一周 ›</button></nav>
+    <nav class="week-nav" aria-label="切换周"><button type="button" id="previous-week">‹ 上一周</button><button type="button" id="this-week">本周</button><button type="button" id="next-week">下一周 ›</button><a class="context-link" id="month-link" href="/review/month">月度回顾 →</a></nav>
     <p id="error" class="error" role="alert" hidden></p>
     <section class="metrics review-metrics" aria-label="这一周的数字">
       <article><span>全部电脑活动</span><strong id="leisure">—</strong><small id="leisure-compare">—</small></article>
@@ -37,12 +37,12 @@
         <div class="ranking" id="top"></div>
       </section>
       <section class="chart-panel">
-        <div class="section-head"><div><h2>用途变化</h2><p>和上周比较</p></div></div>
+        <div class="section-head"><div><h2>用途变化</h2><p id="purpose-compare">和上周比较</p></div></div>
         <div class="ranking" id="categories"></div>
       </section>
     </div>
     <section class="chart-panel"><div class="section-head"><div><h2>这一周的项目</h2><p>点击项目查看这个日期范围内的活动</p></div><a id="project-link" href="/projects">管理项目 →</a></div><div id="projects" class="ranking"></div></section>
-    <p class="footnote">包括工作、学习、创作、沟通、娱乐和用途待确认的全部电脑活动。活动时长沿用活动记录页的计时策略；记录来源仍是前台窗口。与上周的比较只描述已有记录的变化。</p>
+    <p class="footnote">包括工作、学习、创作、沟通、娱乐和用途待确认的全部电脑活动。活动时长沿用活动记录页的计时策略；记录来源仍是前台窗口。本周按相同星期范围比较，今天尚未结束。</p>
   </main>
 </body>
 </html>

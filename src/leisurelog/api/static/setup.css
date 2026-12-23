@@ -3,6 +3,9 @@
 .setup-brand{font-size:25px;font-weight:750;letter-spacing:-.6px;text-decoration:none;color:inherit}
 .setup-intro{max-width:700px;margin-bottom:36px}.setup-intro h1{font-size:clamp(30px,5vw,46px);letter-spacing:-1px;line-height:1.2;margin:12px 0 20px}
 .setup-intro p,.setup-card p{line-height:1.85}.setup-kicker{font-size:13px;letter-spacing:2px;color:var(--muted,#67766e)}
+.setup-trial{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:22px 26px;margin-bottom:24px;border-radius:var(--radius);background:var(--sheet);border:1px solid var(--rule-strong)}
+.setup-trial div{flex:1 1 300px}.setup-trial p{margin:5px 0 0;font-size:13px;color:var(--ink-2)}
+.setup-trial a{font-size:14px}.setup-trial .setup-primary{background:var(--accent);color:var(--on-accent);text-decoration:none;font-weight:600}
 .setup-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
 .setup-card{border:1px solid var(--line,#d8e2db);background:var(--card,#fff);border-radius:18px;padding:28px;box-shadow:0 5px 24px #1a413a08}
 .setup-card h2{font-size:21px;margin:15px 0 12px}.setup-step{font-size:12px;letter-spacing:1px;color:var(--muted,#67766e)}
