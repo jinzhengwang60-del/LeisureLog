@@ -1,4 +1,4 @@
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 import httpx
@@ -34,6 +34,7 @@ from leisurelog.api.statistics import router as statistics_router
 from leisurelog.api.storage import router as storage_router
 from leisurelog.api.unclassified import router as unclassified_router
 from leisurelog.config import Settings
+from leisurelog.domain.activity_sources import SourceTimeline
 from leisurelog.domain.classification import ClassificationPipeline
 from leisurelog.game_integration import (
     PLAYNITE_ID,
@@ -52,10 +53,20 @@ from leisurelog.services.plugin_runtime import PluginRuntime
 from leisurelog.services.storage import AutomaticBackup, StorageService
 
 
+@contextmanager
+def _activity_source(settings, source):
+    if source is not None:
+        yield source
+        return
+    with httpx.Client(base_url=settings.activitywatch_url, timeout=20, trust_env=False) as client:
+        yield ActivityWatchAdapter(client, settings.browser_device_bindings)
+
+
 def create_app(
     settings: Settings | None = None,
     source=None,
     *,
+    source_timeline: SourceTimeline | None = None,
     plugins=None,
     extensions=None,
 ) -> FastAPI:
@@ -121,14 +132,9 @@ def create_app(
             )
         )
         try:
-            with httpx.Client(
-                base_url=settings.activitywatch_url, timeout=20, trust_env=False
-            ) as client:
-                app.state.source = (
-                    source
-                    if source is not None
-                    else ActivityWatchAdapter(client, settings.browser_device_bindings)
-                )
+            with _activity_source(settings, source) as activity_source:
+                app.state.source = activity_source
+                app.state.source_timeline = source_timeline
                 scheduler = PeriodicSync(
                     AutomaticSync(
                         app.state.sessions,
@@ -136,6 +142,7 @@ def create_app(
                         pipeline,
                         settings,
                         app.state.game_catalog.refresh,
+                        timeline=source_timeline,
                     ),
                     settings.auto_sync_interval_seconds,
                     settings.auto_sync_enabled,

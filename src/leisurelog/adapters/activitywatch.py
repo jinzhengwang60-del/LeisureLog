@@ -7,16 +7,15 @@ from uuid import NAMESPACE_URL, uuid5
 import httpx
 
 from leisurelog.adapters.activitywatch_browser import ActivityWatchBrowserAdapter, cropped_edges
+from leisurelog.domain.activity_sources import ACTIVITYWATCH, SourceUnavailable
 from leisurelog.domain.browser import BrowserSourceRecord
 from leisurelog.domain.models import ActivityEvent, IdleEvent, IdleSourceRecord, SourceRecord
 
 
-class SourceUnavailable(Exception):
-    pass
-
-
 class ActivityWatchAdapter:
     """Read foreground windows and matching device AFK states without changing AW."""
+
+    source_id = ACTIVITYWATCH
 
     def __init__(self, client: httpx.Client, device_bindings=None):
         self.client = client
@@ -26,6 +25,9 @@ class ActivityWatchAdapter:
         response = self.client.get(path, params=params)
         response.raise_for_status()
         return response.json()
+
+    def browser_buckets(self):
+        return self._get("/api/0/buckets/")
 
     def fetch(
         self, start: datetime, end: datetime, buckets: list[str] | None
@@ -72,7 +74,7 @@ class ActivityWatchAdapter:
                     if begin >= end or finish < start:
                         continue
                     source_id = str(payload["id"])
-                    identity = json.dumps(["activitywatch", bucket, source_id])
+                    identity = json.dumps([self.source_id, bucket, source_id])
                     data = payload["data"]
                     if metadata["type"] == "afkstatus":
                         if data.get("status") not in {"afk", "not-afk"}:
@@ -81,7 +83,7 @@ class ActivityWatchAdapter:
                             IdleSourceRecord(
                                 event=IdleEvent(
                                     id=str(uuid5(NAMESPACE_URL, identity)),
-                                    source="activitywatch",
+                                    source=self.source_id,
                                     stream=bucket,
                                     device=metadata["hostname"],
                                     start_time=begin,
@@ -99,7 +101,7 @@ class ActivityWatchAdapter:
                         SourceRecord(
                             event=ActivityEvent(
                                 id=str(uuid5(NAMESPACE_URL, identity)),
-                                source="activitywatch",
+                                source=self.source_id,
                                 stream=bucket,
                                 device=metadata.get("hostname") or "unknown",
                                 start_time=begin,

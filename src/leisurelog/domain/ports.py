@@ -21,6 +21,9 @@ class Classifier(Protocol):
 
 
 class ActivitySource(Protocol):
+    @property
+    def source_id(self) -> str: ...
+
     def fetch(
         self, start: datetime, end: datetime, buckets: list[str] | None
     ) -> list[SourceRecord | IdleSourceRecord | BrowserSourceRecord]: ...

@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import text
 
 from leisurelog import DATABASE_REVISION, __version__
-from leisurelog.adapters.activitywatch import SourceUnavailable
 from leisurelog.api.schemas import (
     BatchOverrideRequest,
     EventSelection,
@@ -14,8 +13,10 @@ from leisurelog.api.schemas import (
     SyncRequest,
     TimingRequest,
 )
+from leisurelog.domain.activity_sources import ACTIVITYWATCH, SourceUnavailable, source_key
 from leisurelog.domain.models import Classification
 from leisurelog.repositories.sqlite import SQLiteRepository
+from leisurelog.services.activity_import import ActivityFeed
 from leisurelog.services.processing import ProcessingService
 
 router = APIRouter()
@@ -73,14 +74,19 @@ def health(request: Request):
 
 @router.get("/api/sync/status")
 def sync_status(request: Request):
-    return request.app.state.scheduler.snapshot()
+    state = request.app.state
+    return {**state.scheduler.snapshot(), "source": source_key(state.source)}
 
 
 @router.post("/api/sync/activitywatch")
 def sync(body: SyncRequest, request: Request):
+    state = request.app.state
+    feed = ActivityFeed(state.source, state.source_timeline)
+    if feed.source_id != ACTIVITYWATCH:
+        raise HTTPException(409, "ActivityWatch is not the configured source")
     try:
         # Network requests must finish before acquiring the SQLite writer lock.
-        records = request.app.state.source.fetch(body.start, body.end, body.buckets)
+        records = feed.fetch(body.start, body.end, body.buckets)
     except SourceUnavailable as exc:
         raise HTTPException(502, str(exc)) from exc
     with contextmanager(processing_service)(request, True) as svc:
@@ -181,8 +187,11 @@ def delete_learned_rule(rule_id: str, svc: Service):
 
 @router.get("/api/browser/status")
 def browser_status(request: Request, svc: Service):
+    source = request.app.state.source
+    if source_key(source) != ACTIVITYWATCH:
+        raise HTTPException(409, "ActivityWatch is not the configured source")
     try:
-        available = request.app.state.source._get("/api/0/buckets/")
+        available = source.browser_buckets()
         if not isinstance(available, dict):
             raise ValueError("Invalid buckets")
     except Exception as exc:

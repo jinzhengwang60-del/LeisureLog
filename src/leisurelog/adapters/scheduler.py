@@ -48,7 +48,7 @@ class PeriodicSync:
                 self.state["last_error"] = (
                     "Backup check failed; check storage space and permissions"
                     if self.task == "backup"
-                    else "Sync failed; check ActivityWatch and database migration"
+                    else "Sync failed; check the activity source and database migration"
                 )
         finally:
             with self.lock:
