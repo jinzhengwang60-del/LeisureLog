@@ -298,8 +298,8 @@ class SQLiteRepository:
                 RawEventRow.payload_hash == digest,
             )
         )
-        if raw and row and row.raw_event_id == raw.id:
-            return False
+        # The same raw payload can have a different effective interval after a
+        # source switch. The normalized equality check above already covers replays.
         if raw is None:
             raw = RawEventRow(
                 event_id=event.id,

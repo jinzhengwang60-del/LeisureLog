@@ -7,12 +7,14 @@ from sqlalchemy import text
 
 from leisurelog.repositories.models import SyncCheckpointRow
 from leisurelog.repositories.sqlite import SQLiteRepository
+from leisurelog.services.activity_import import ActivityFeed
 from leisurelog.services.processing import ProcessingService
 
 
 class AutomaticSync:
-    def __init__(self, sessions, source, pipeline, settings, before_sync=None):
-        self.sessions, self.source = sessions, source
+    def __init__(self, sessions, source, pipeline, settings, before_sync=None, *, timeline=None):
+        self.sessions = sessions
+        self.feed = ActivityFeed(source, timeline)
         self.pipeline, self.settings = pipeline, settings
         self.before_sync = before_sync
 
@@ -39,16 +41,19 @@ class AutomaticSync:
                 catalog_result = {"status": "unavailable"}
         end = datetime.now(timezone.utc)
         with self.sessions() as db:
-            cursor = db.get(SyncCheckpointRow, "activitywatch")
+            cursor = db.get(SyncCheckpointRow, self.feed.source_id)
             start = (
                 cursor.last_success_end - timedelta(seconds=self.settings.auto_sync_overlap_seconds)
                 if cursor
                 else end - timedelta(hours=self.settings.auto_sync_initial_hours)
             )
-        while start < end and not stop_event.is_set():
-            window_end = min(start + timedelta(days=1), end)
+        for period, left, window_end in self.feed.windows(start, end, batch=timedelta(days=1)):
+            if stop_event.is_set():
+                break
             # Fetch before taking the SQLite writer lock. Other API writes remain responsive.
-            records = self.source.fetch(start, window_end, None)
+            records = self.feed.read(period, left, window_end)
+            if stop_event.is_set():
+                break
             with self.sessions() as db:
                 db.execute(text("BEGIN IMMEDIATE"))
                 repo = SQLiteRepository(db)
@@ -58,9 +63,11 @@ class AutomaticSync:
                     self.settings.session_gap_seconds,
                 )
                 result = svc.ingest(records)
-                cursor = db.get(SyncCheckpointRow, "activitywatch")
+                cursor = db.get(SyncCheckpointRow, self.feed.source_id)
                 if cursor is None:
-                    db.add(SyncCheckpointRow(source="activitywatch", last_success_end=window_end))
+                    db.add(
+                        SyncCheckpointRow(source=self.feed.source_id, last_success_end=window_end)
+                    )
                 else:
                     cursor.last_success_end = max(cursor.last_success_end, window_end)
                 db.commit()
@@ -69,7 +76,6 @@ class AutomaticSync:
             totals["fetched"] += len(records)
             totals["changed"] += result["changed"]
             totals["windows"] += 1
-            start = window_end
         return {
             **totals, "processing": work,
             "duration_seconds": round(perf_counter() - began, 4),

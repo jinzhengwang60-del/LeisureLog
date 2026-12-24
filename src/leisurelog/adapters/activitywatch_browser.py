@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
+from leisurelog.domain.activity_sources import ACTIVITYWATCH
 from leisurelog.domain.browser import BrowserEvent, BrowserSourceRecord
 
 
@@ -68,12 +69,12 @@ class ActivityWatchBrowserAdapter:
                 if begin >= end or finish <= start:
                     continue
                 source_id = str(payload["id"])
-                identity = json.dumps(["activitywatch", bucket, source_id])
+                identity = json.dumps([ACTIVITYWATCH, bucket, source_id])
                 result.append(
                     BrowserSourceRecord(
                         BrowserEvent(
                             str(uuid5(NAMESPACE_URL, identity)),
-                            "activitywatch",
+                            ACTIVITYWATCH,
                             bucket,
                             device,
                             begin,
