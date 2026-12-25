@@ -1,4 +1,4 @@
-"""Offline Windows input for exercising the import path without polling the system."""
+"""Convert a live or replayed Windows batch to the shared activity feed."""
 
 from collections.abc import Iterable
 from dataclasses import replace
@@ -7,7 +7,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from leisurelog.domain.activity_sources import WINDOWS
 from leisurelog.domain.models import ActivityEvent, IdleEvent, IdleSourceRecord, SourceRecord
-from leisurelog.domain.window_sampling import WindowSample, sample_intervals
+from leisurelog.domain.window_sampling import IdlePolicy, Span, WindowSample, sample_batch
 
 
 class WindowsReplay:
@@ -20,10 +20,20 @@ class WindowsReplay:
         *,
         idle_after: float = 300,
         max_gap: float = 6,
+        idle_policy: IdlePolicy = "grace",
+        pending: Span | None = None,
+        final: bool = True,
     ):
         if not device or device == "unknown":
             raise ValueError("Expected a device identifier")
-        windows, idle = sample_intervals(samples, idle_after=idle_after, max_gap=max_gap)
+        windows, idle, self.pending = sample_batch(
+            samples,
+            idle_after=idle_after,
+            max_gap=max_gap,
+            idle_policy=idle_policy,
+            pending=pending,
+            final=final,
+        )
         self.records: list[SourceRecord | IdleSourceRecord] = []
         for stream, spans in (("foreground", windows), ("idle", idle)):
             for span in spans:

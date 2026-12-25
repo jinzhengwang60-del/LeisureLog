@@ -113,3 +113,39 @@ def test_replay_splits_midnight_without_double_counting_on_partial_retries():
             assert all(set(r.payload) == {"start", "end", "value"} for r in source.records)
     finally:
         engine.dispose()
+
+
+def test_retroactive_idle_resets_at_input_even_across_switches_and_midnight():
+    readings = [
+        sample(0),
+        sample(2, idle=0.5),
+        sample(4, "reader.exe", 2.5),
+        sample(6, idle=4.5),
+        sample(8, idle=6.5),
+        sample(10, idle=0.5),
+    ]
+    windows, idle = sample_intervals(readings, idle_policy="retroactive", idle_after=5)
+    assert spans(windows) == [(0, 4, "editor.exe"), (4, 6, "reader.exe"), (6, 10, "editor.exe")]
+    assert spans(idle) == [(0, 1.5, "not-afk"), (1.5, 9.5, "afk"), (9.5, 10, "not-afk")]
+
+
+def test_retroactive_breaks_and_short_suspend_never_reach_back_across_a_gap():
+    readings = [
+        sample(0),
+        sample(2, idle=2),
+        None,
+        sample(4, idle=4),
+        sample(6, idle=6),
+        sample(8),
+        sample(10, idle=2),
+        sample(14, idle=6, monotonic=12),
+        sample(16, idle=8, monotonic=14),
+    ]
+    _, idle = sample_intervals(readings, idle_after=5, idle_policy="retroactive")
+    assert spans(idle) == [(0, 2, "not-afk"), (4, 8, "afk"), (8, 10, "not-afk"), (14, 16, "afk")]
+
+
+def test_retroactive_input_at_poll_time_takes_precedence_over_previous_short_idle():
+    readings = [sample(i, idle=j) for i, j in [(0, 0), (2, 2), (4, 0), (6, 2), (8, 4), (10, 6)]]
+    _, idle = sample_intervals(readings, idle_after=5, idle_policy="retroactive")
+    assert spans(idle) == [(0, 4, "not-afk"), (4, 10, "afk")]

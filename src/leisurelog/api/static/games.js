@@ -2,7 +2,7 @@ export async function openGames(){
   let dialog=document.getElementById('games-dialog');
   if(!dialog){
     dialog=document.createElement('dialog');dialog.id='games-dialog';
-    dialog.innerHTML='<div class="dialog-head"><h2>Playnite 游戏库</h2><button id="games-close" aria-label="关闭">✕</button></div><p>ActivityWatch 记录前台活动时间，Playnite 提供游戏资料。启动器和游戏会分别识别。</p><p id="games-status" role="status"></p><p id="games-path"></p><button id="games-import" class="primary">读取最新游戏资料</button><p id="games-error" class="error" role="alert" hidden></p><div class="table-wrap"><table><thead><tr><th>游戏</th><th>安装状态</th><th>自动识别依据</th></tr></thead><tbody id="games-list"></tbody></table></div><p class="footnote">尚未接入时，需要安装本地连接扩展。已接入后，资料导出会在下一轮自动同步中读取。手动修改 Playnite 条目后，可从 Playnite 的 LeisureLog 菜单同步资料。</p>';
+    dialog.innerHTML='<div class="dialog-head"><h2>Playnite 游戏库</h2><button id="games-close" aria-label="关闭">✕</button></div><p>当前活动来源记录前台应用时间，Playnite 提供游戏资料。启动器和游戏会分别识别。</p><p id="games-status" role="status"></p><p id="games-path"></p><button id="games-import" class="primary">读取最新游戏资料</button><p id="games-error" class="error" role="alert" hidden></p><div class="table-wrap"><table><thead><tr><th>游戏</th><th>安装状态</th><th>自动识别依据</th></tr></thead><tbody id="games-list"></tbody></table></div><p class="footnote">尚未接入时，需要安装本地连接扩展。已接入后，资料导出会在下一轮自动同步中读取。手动修改 Playnite 条目后，可从 Playnite 的 LeisureLog 菜单同步资料。</p>';
     document.body.append(dialog);document.getElementById('games-close').onclick=()=>dialog.close();
     document.getElementById('games-import').onclick=()=>load(true);
   }

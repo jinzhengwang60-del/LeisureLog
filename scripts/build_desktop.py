@@ -29,7 +29,7 @@ def build_resources(version):
     draw.line((128, 75, 128, 128, 174, 153), fill="white", width=12)
     image.save(stage / "LeisureLog.ico", sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
     (stage / "version.txt").write_text(
-        "VSVersionInfo(ffi=FixedFileInfo(filevers=(0,4,0,0), prodvers=(0,4,0,0), "
+        "VSVersionInfo(ffi=FixedFileInfo(filevers=(0,5,0,2), prodvers=(0,5,0,2), "
         "mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0,0)), "
         "kids=[StringFileInfo([StringTable('040904B0', ["
         "StringStruct('CompanyName','LeisureLog'), "
@@ -100,6 +100,7 @@ def build_resources(version):
 
 def release_bundle(version):
     folder = ROOT / "dist/LeisureLog"
+    shutil.copyfile(ROOT / "packaging/Start-Trial.cmd", folder / "Start-Trial.cmd")
     files = sorted(path for path in folder.rglob("*") if path.is_file())
     forbidden = {".env", "leisurelog.db", "playnite-library.json", "desktop.json", "runtime.json"}
     if any(path.name in forbidden or "screenshots" in path.parts for path in files):
