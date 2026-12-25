@@ -132,7 +132,24 @@ function renderRow(item,{group=false,child=false}={}){
   if(group){button.setAttribute("aria-expanded","false");button.addEventListener("click",()=>toggleGroup(item,row));}else button.addEventListener("click",()=>showDetail(item));
   action.append(button);row.append(action);return row;
 }
-async function syncStatus(){try{const state=await request("/api/sync/status");$("sync-box").dataset.state=state.last_error?"error":state.enabled?"on":"off";$("sync-state").textContent=state.last_error?"同步暂时失败，将自动重试":state.running?"正在同步活动…":state.enabled?"自动同步运行中":"自动同步已关闭";$("sync-time").textContent=state.last_success_at?`最近成功 ${clock(state.last_success_at)}`:"尚无成功同步记录";}catch{ $("sync-box").dataset.state="error";$("sync-state").textContent="暂时无法连接后端";$("sync-time").textContent="";}}
+async function syncStatus(){
+  try {
+    const state = await request("/api/sync/status");
+    const native = state.source === "windows";
+    $("desktop-settings").hidden = !state.desktop;
+    $("browser-setup").hidden = native;
+    $("sync-box").dataset.state = state.last_error ? "error" : state.enabled ? "on" : "off";
+    const waiting = ["unavailable","clock","backlog"].includes(state.sampling);
+    $("sync-state").textContent = state.last_error ? "同步暂时失败，将自动重试" :
+      native ? (!state.enabled ? "本机采集已暂停" : waiting ? "本机采集暂时中断" : "本机采集中") :
+      state.running ? "正在同步活动…" : state.enabled ? "自动同步运行中" : "自动同步已关闭";
+    const saved = native ? state.last_saved_at : state.last_success_at;
+    $("sync-time").textContent = saved ? "最近保存 " + clock(saved) :
+      native ? "仅记录应用和时间" : "尚无成功同步记录";
+  } catch {
+    $("sync-box").dataset.state="error";$("sync-state").textContent="暂时无法连接后端";$("sync-time").textContent="";
+  }
+}
 function detailTable(headers,rows){const table=node("table"),head=node("tr");headers.forEach(h=>head.append(node("th",h)));const thead=node("thead");thead.append(head);table.append(thead);const body=node("tbody");rows.forEach(values=>{const row=node("tr");values.forEach(value=>row.append(node("td",value)));body.append(row);});table.append(body);const wrap=node("div",undefined,"table-wrap");wrap.append(table);return wrap;}
 async function showDetail(item){
   const ticket=++detailVersion;$("detail-name").textContent=names[item.app]||item.app;$("detail-body").replaceChildren(node("p","正在读取记录依据…"));$("detail").showModal();

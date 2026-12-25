@@ -3,13 +3,19 @@
 import json
 import os
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
+from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.engine import URL
 
 from leisurelog.config import Settings
 from leisurelog.desktop.paths import DesktopPaths
+from leisurelog.domain.activity_sources import ACTIVITYWATCH, WINDOWS, SourceTimeline
+from leisurelog.domain.window_sampling import IdlePolicy
+
+SourceName = Literal["windows", "activitywatch"]
 
 
 def write_json(path: Path, value):
@@ -40,9 +46,35 @@ class DesktopPreferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
     setup_completed: bool = False
     sync_enabled: bool = False
+    source: SourceName = ACTIVITYWATCH
+    device_id: UUID = Field(default_factory=uuid4)
+    idle_minutes: int = Field(default=5, ge=1, le=60, strict=True)
+    idle_policy: IdlePolicy = "grace"
+    started_with_native: bool = False
+    source_changes: tuple[tuple[AwareDatetime, SourceName | None], ...] = ()
     activitywatch_url: str = "http://127.0.0.1:5600"
     initial_hours: int = 1
     web_port: int = Field(default=8001, ge=1, le=65535)
+
+    def timeline(self):
+        if self.source_changes:
+            return SourceTimeline(
+                None if self.started_with_native else ACTIVITYWATCH, self.source_changes
+            )
+        return None
+
+    @model_validator(mode="after")
+    def valid_selection(self):
+        timeline = self.timeline()
+        active = timeline.changes[-1][1] if timeline else ACTIVITYWATCH
+        if self.source == WINDOWS:
+            if not self.setup_completed or not timeline:
+                raise ValueError("Native collection requires an explicit setup decision")
+            if active != (WINDOWS if self.sync_enabled else None):
+                raise ValueError("Native state differs from the saved source history")
+        elif active != ACTIVITYWATCH:
+            raise ValueError("Inconsistent ActivityWatch selection")
+        return self
 
     @field_validator("activitywatch_url")
     @classmethod
@@ -63,7 +95,7 @@ class DesktopPreferences(BaseModel):
         return cls()
 
     def save(self, paths: DesktopPaths):
-        write_json(paths.preferences, self.model_dump())
+        write_json(paths.preferences, self.model_dump(mode="json"))
 
     def settings(self, paths: DesktopPaths):
         return DesktopSettings(

@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict
 from typing import Annotated
 
@@ -75,12 +75,23 @@ def health(request: Request):
 @router.get("/api/sync/status")
 def sync_status(request: Request):
     state = request.app.state
-    return {**state.scheduler.snapshot(), "source": source_key(state.source)}
+    return {
+        **state.scheduler.snapshot(),
+        "source": source_key(state.source),
+        "desktop": hasattr(state, "desktop"),
+    }
 
 
 @router.post("/api/sync/activitywatch")
 def sync(body: SyncRequest, request: Request):
     state = request.app.state
+    # A desktop source switch must wait for a manual import's commit as well
+    # as for the background worker. Ordinary reads do not need this lock.
+    with getattr(state, "activity_control", nullcontext()):
+        return _sync_activitywatch(state, body, request)
+
+
+def _sync_activitywatch(state, body, request):
     feed = ActivityFeed(state.source, state.source_timeline)
     if feed.source_id != ACTIVITYWATCH:
         raise HTTPException(409, "ActivityWatch is not the configured source")

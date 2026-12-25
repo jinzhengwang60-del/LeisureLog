@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "0.4.0b2"
+  #define AppVersion "0.5.0a2"
 #endif
 
 [Setup]
@@ -27,7 +27,7 @@ AppMutex=LeisureLogDesktop
 CloseApplications=no
 RestartApplications=no
 Uninstallable=yes
-VersionInfoVersion=0.4.0.0
+VersionInfoVersion=0.5.0.2
 InfoBeforeFile=..\build\desktop-resources\installer-notice.txt
 
 [Languages]

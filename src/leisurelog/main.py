@@ -67,6 +67,7 @@ def create_app(
     source=None,
     *,
     source_timeline: SourceTimeline | None = None,
+    sync_factory=None,
     plugins=None,
     extensions=None,
 ) -> FastAPI:
@@ -135,18 +136,21 @@ def create_app(
             with _activity_source(settings, source) as activity_source:
                 app.state.source = activity_source
                 app.state.source_timeline = source_timeline
-                scheduler = PeriodicSync(
-                    AutomaticSync(
-                        app.state.sessions,
-                        app.state.source,
-                        pipeline,
-                        settings,
-                        app.state.game_catalog.refresh,
-                        timeline=source_timeline,
-                    ),
-                    settings.auto_sync_interval_seconds,
-                    settings.auto_sync_enabled,
-                )
+                if sync_factory is not None:
+                    scheduler = sync_factory(app.state, activity_source)
+                else:
+                    scheduler = PeriodicSync(
+                        AutomaticSync(
+                            app.state.sessions,
+                            app.state.source,
+                            pipeline,
+                            settings,
+                            app.state.game_catalog.refresh,
+                            timeline=source_timeline,
+                        ),
+                        settings.auto_sync_interval_seconds,
+                        settings.auto_sync_enabled,
+                    )
                 app.state.scheduler = scheduler
                 backup_scheduler = PeriodicSync(
                     AutomaticBackup(
@@ -163,8 +167,8 @@ def create_app(
                 try:
                     yield
                 finally:
-                    scheduler.stop()
                     backup_scheduler.stop()
+                    app.state.scheduler.stop()
         finally:
             # Timed-out plugin reads may still own SQLite connections. Dispose only
             # after their callable bodies have exited; future access is already revoked.

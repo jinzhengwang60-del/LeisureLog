@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leisurelog"
-version = "0.4.0b2"
+version = "0.5.0a2"
 description = "Local-first modular computer activity tracking and project analytics"
 requires-python = ">=3.11"
 dependencies = [

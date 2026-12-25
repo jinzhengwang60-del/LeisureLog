@@ -1,4 +1,4 @@
 """LeisureLog modular monolith."""
 
-__version__ = "0.4.0b2"
+__version__ = "0.5.0a2"
 DATABASE_REVISION = "0013"
