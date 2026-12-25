@@ -115,7 +115,15 @@ def test_native_explicit_consent_pause_and_restart(paths, monkeypatch):
     assert not client.app.state.source.thread.is_alive()
 
 
-def test_switch_back_does_not_import_before_first_native_consent(paths):
+def test_switch_back_does_not_import_before_first_native_consent(paths, monkeypatch):
+    # The switch and first fetch can share a Windows clock tick. Give the
+    # first sync a non-empty interval without waiting for the next minute.
+    first = datetime(2026, 12, 25, 8, tzinfo=timezone.utc)
+    switch = first + timedelta(minutes=5)
+    sync = switch + timedelta(seconds=1)
+    clock = SimpleNamespace(now=lambda tz: first)
+    monkeypatch.setattr("leisurelog.desktop.application.datetime", clock)
+    monkeypatch.setattr("leisurelog.runtime.datetime", SimpleNamespace(now=lambda tz: sync))
     calls = []
     seen = Event()
 
@@ -127,13 +135,15 @@ def test_switch_back_does_not_import_before_first_native_consent(paths):
     with desktop(paths, lambda: lambda: None, SimpleNamespace(fetch=fetch)) as client:
         client.post("/_desktop/setup", json=NATIVE).raise_for_status()
         old = client.app.state.source
+        clock.now = lambda tz: switch
         client.post(
             "/_desktop/setup", json={"source": "activitywatch", "consent": True}
         ).raise_for_status()
         assert seen.wait(4) and not old.thread.is_alive()
         saved = DesktopPreferences.load(paths)
         assert saved.source == "activitywatch" and saved.started_with_native
-        assert calls[0][0] == saved.source_changes[-1][0]
+        assert saved.source_changes[-1][0] == switch
+        assert calls == [(switch, sync)]
         assert client.get("/api/sync/status").json()["source"] == "activitywatch"
         client.post("/_desktop/sync", json={"enabled": False}).raise_for_status()
         assert DesktopPreferences.load(paths).source_changes == saved.source_changes
