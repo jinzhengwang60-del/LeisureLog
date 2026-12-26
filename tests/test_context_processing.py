@@ -262,3 +262,29 @@ def test_failed_context_replacement_rolls_back_manual_and_derived_changes(app_co
     with app.state.sessions() as db:
         assert facts(db) == before
         assert list(db.scalars(select(ContextOverrideRow))) == overrides
+
+
+def test_distant_overlaps_do_not_expand_save_or_undo(seeded):
+    values = windows(100)
+    values[0] = replace(values[0], end_time=values[1].end_time)
+    values = values[:4] + values[10:]
+    _, db, processor, context = seeded(values)
+    original = facts(db)
+    saved = context.attribute(["60"], {"purpose": "study"})
+    assert processor.last_work["processed_events"] == 3
+    assert_full_equivalent(db, processor)
+    context.undo(saved["change_id"])
+    assert processor.last_work["processed_events"] == 3
+    assert facts(db) == original
+    db.close()
+
+
+def test_nested_overlap_uses_furthest_end_and_inclusive_gap(seeded):
+    values = windows(20, same=True)
+    values[0] = replace(values[0], end_time=values[7].end_time)
+    values[1] = replace(values[1], title="interruption")
+    _, db, processor, context = seeded(values[:2] + values[10:11] + values[15:])
+    context.attribute(["10"], {"purpose": "study"})
+    assert processor.last_work["processed_events"] == 3
+    assert_full_equivalent(db, processor)
+    db.close()

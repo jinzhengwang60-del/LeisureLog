@@ -4,46 +4,44 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 
-def context_neighborhood(memberships, changed_event_ids):
-    """Whole old Sessions plus one adjacent Session on each side per stream.
+def context_neighborhood(sessions, changed_ids, gap_seconds):
+    """Plan whole Sessions in start order for one source/device/stream.
 
-    A context edit preserves event order, intervals, classification and timing.
-    Disjoint neighbourhoods stay separate: omitted Sessions remain merge barriers.
-    Overlapping events may propagate a merge beyond a neighbour's former end;
-    in that case rebuild the stream from its existing resolved facts.
-    Memberships must follow the same (start, end, id) event order as sessionization.
+    No edit can bridge a gap beyond the furthest end plus the merge tolerance.
+    Inside such a component, overlapping Sessions may propagate a merge. Otherwise
+    each immediate neighbour is sufficient: splitting an old Session can only
+    shorten its trailing part, and its neighbour still ends at the same time.
     """
-    streams, seeds, ends, overlaps = {}, {}, {}, set()
-    for source, device, stream, session_id, event_id, start, end in memberships:
-        key = source, device, stream
-        if key in ends and start < ends[key]:
-            overlaps.add(key)
-        ends[key] = max(ends.get(key, end), end)
-        ordered = streams.setdefault(key, [])
-        if not ordered or ordered[-1] != session_id:
-            ordered.append(session_id)
-        if event_id in changed_event_ids:
-            seeds.setdefault(key, set()).add(len(ordered) - 1)
+    gap = timedelta(seconds=gap_seconds)
     batches = []
-    for key, indices in seeds.items():
-        ordered = streams[key]
-        if key in overlaps:
+    ordered, seeds = [], []
+    furthest, overlaps = None, False
+
+    def flush():
+        if not seeds:
+            return
+        if overlaps:
             batches.append(set(ordered))
-            continue
-        chosen = sorted(
-            {
-                index + offset
-                for index in indices
-                for offset in (-1, 0, 1)
-                if 0 <= index + offset < len(ordered)
-            }
-        )
-        previous = None
-        for index in chosen:
-            if previous is None or index != previous + 1:
+            return
+        stop = -1
+        for index in seeds:
+            start = max(0, index - 1)
+            if start > stop:
                 batches.append(set())
-            batches[-1].add(ordered[index])
-            previous = index
+            stop = index + 2
+            batches[-1].update(ordered[start:stop])
+
+    for session_id, start, end in sessions:
+        if furthest is not None and start - furthest > gap:
+            flush()
+            ordered, seeds = [], []
+            furthest, overlaps = None, False
+        if session_id in changed_ids:
+            seeds.append(len(ordered))
+        ordered.append(session_id)
+        overlaps |= furthest is not None and start < furthest
+        furthest = max(furthest, end) if furthest is not None else end
+    flush()
     return batches
 
 

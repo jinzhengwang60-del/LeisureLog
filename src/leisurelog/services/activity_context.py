@@ -178,7 +178,17 @@ class ActivityContextService:
                 "These decisions changed after this operation; undo newer changes first"
             )
         self.store.restore_decisions(change["before"])
-        result = self.processing.rebuild()
+        if rule_id is not None:
+            result = self.processing.rebuild()
+        else:
+            # Source windows survive browser re-segmentation even when old IDs do not.
+            windows = {
+                value["window_event_id"]
+                for snapshot in (change["before"], after)
+                for value in snapshot["overrides"].values()
+                if value is not None
+            }
+            result = self.processing.refresh_windows(windows)
         self.store.mark_undone(change_id)
         return {"undone": change_id, **result}
 

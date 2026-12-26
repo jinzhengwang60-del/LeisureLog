@@ -95,9 +95,9 @@ class SQLiteRepository:
     def save_contexts(self, events):
         SQLiteContextProcessing(self.db).save_contexts(events)
 
-    def context_batches(self, event_ids):
+    def context_batches(self, event_ids, gap_seconds):
         store = SQLiteContextProcessing(self.db)
-        batches = [(ids, []) for ids in store.session_groups(event_ids)]
+        batches = [(ids, []) for ids in store.session_groups(event_ids, gap_seconds)]
         by_session = {key: values for ids, values in batches for key in ids}
         for session_id, row in store.session_events(by_session):
             by_session[session_id].append(resolved_value(row))

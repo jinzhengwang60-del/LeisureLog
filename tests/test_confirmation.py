@@ -370,7 +370,7 @@ def test_undo_failure_rolls_back_decisions_audit_and_statistics(app_context, mon
     def fail(*args, **kwargs):
         raise RuntimeError("Undo processing failed")
 
-    monkeypatch.setattr(SQLiteRepository, "replace_daily", fail)
+    monkeypatch.setattr(SQLiteRepository, "replace_context_sessions", fail)
     with pytest.raises(RuntimeError, match="Undo processing failed"):
         client.post(f"/api/activity-context/changes/{saved['change_id']}/undo")
     assert events(client) == before

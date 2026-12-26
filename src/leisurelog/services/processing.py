@@ -28,6 +28,9 @@ class ProcessingService:
     def refresh_context(self, selected):
         """Update attribution using existing resolved facts, without reclassifying history."""
         window_ids = {event.window_event_id for event in selected}
+        return self.refresh_windows(window_ids)
+
+    def refresh_windows(self, window_ids):
         overrides = self.repo.context_overrides(window_ids=window_ids)
         classifiers = [
             LearnedContextClassifier(self.repo.context_rules()),
@@ -40,7 +43,7 @@ class ProcessingService:
             if context != event.context:
                 changed.append(replace(event, context=context))
         self.repo.save_contexts(changed)
-        batches = self.repo.context_batches({event.id for event in changed})
+        batches = self.repo.context_batches({event.id for event in changed}, self.gap_seconds)
         old_ids = {key for ids, _ in batches for key in ids}
         events = [event for _, values in batches for event in values]
         sessions = [
