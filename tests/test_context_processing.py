@@ -288,3 +288,19 @@ def test_nested_overlap_uses_furthest_end_and_inclusive_gap(seeded):
     assert processor.last_work["processed_events"] == 3
     assert_full_equivalent(db, processor)
     db.close()
+
+
+def test_inline_type_change_matches_rebuild_and_keeps_manual_purpose(seeded):
+    from leisurelog.domain.timing import TimingRule
+
+    _, db, processor, _ = seeded(windows(80), manual={"40": "study"})
+    processor.pipeline.timing_rules = (TimingRule("games", "foreground", category="game"),)
+    result = processor.change_category(["40", "41"], "game", "unknown")
+    assert result["updated"] == 2
+    assert processor.last_work["processed_events"] == 4
+    first, second = processor.repo.resolved_events(ids=["40", "41"])
+    assert first.context.purpose == "study"
+    assert second.context.purpose == "leisure"
+    assert second.timing_policy == "foreground"
+    assert_full_equivalent(db, processor)
+    db.close()

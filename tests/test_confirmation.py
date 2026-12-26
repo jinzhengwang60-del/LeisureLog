@@ -481,3 +481,40 @@ def test_inbox_all_history_day_selection_and_stale_save(app_context):
     assert client.get(path + "/days", params=key).json() == days
     for endpoint in (path, path + "/events"):
         assert client.get(endpoint, params={**key, "start": RANGE["start"]}).status_code == 422
+
+
+def test_home_replaces_inbox_and_keeps_old_bookmarks(app_context):
+    client, *_ = app_context
+    for tab, query in [("purpose", "purpose=unknown"), ("category", "category=unknown")]:
+        response = client.get("/unclassified", params={"tab": tab})
+        assert response.url.path == "/" and response.url.query.decode() == query
+        assert 'id="only-pending"' in response.text
+        assert "批量修改用途" in response.text
+        assert 'href="/unclassified"' not in response.text
+
+
+def test_inline_category_keeps_each_records_labels_and_checks_stale_edits(app_context):
+    client, _, payloads, _, _ = app_context
+    payloads.clear()
+    for i in range(3):
+        add(payloads, i + 1, i * 120, "Code.exe", "editor", 90)
+    client.post("/api/sync/activitywatch", json=WINDOW).raise_for_status()
+    ids = [item["id"] for item in events(client)]
+    for i, key in enumerate(ids[:2]):
+        client.put("/api/events/overrides", json={
+            "event_ids": [key], "category": "reading", "content": "Book", "tags": [str(i)],
+        }).raise_for_status()
+    attribute(client, [ids[0]], purpose="study")
+    body = {"event_ids": ids[:2], "category": "video", "previous_category": "reading"}
+    client.put("/api/events/category", json=body).raise_for_status()
+    assert client.put("/api/events/category", json=body).status_code == 409
+    missing = {**body, "event_ids": ["missing"]}
+    assert client.put("/api/events/category", json=missing).status_code == 404
+    client.post("/api/reprocess").raise_for_status()
+    rows = events(client)
+    assert rows[0]["context"]["purpose"] == "study"
+    assert rows[2]["classification"]["category"] == "unknown"
+    for i, row in enumerate(rows[:2]):
+        assert row["classification"]["category"] == "video"
+        assert row["classification"]["content"] == "Book"
+        assert row["classification"]["tags"] == [str(i)]

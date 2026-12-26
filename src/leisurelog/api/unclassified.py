@@ -1,7 +1,5 @@
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from leisurelog.analytics.unclassified import unclassified_report
@@ -27,8 +25,9 @@ class AppRuleRequest(BaseModel):
 
 
 @router.get("/unclassified", include_in_schema=False)
-def page():
-    return FileResponse(Path(__file__).parent / "static" / "unclassified.html")
+def page(tab: str = "purpose"):
+    # Preserve existing bookmarks without a second confirmation workflow.
+    return RedirectResponse("/?category=unknown" if tab == "category" else "/?purpose=unknown")
 
 
 @router.get("/api/unclassified")

@@ -1,0 +1,38 @@
+/* Keep the row labels compact across the dashboard skins. */
+#rows button.purpose-badge, #rows button.badge {
+  width:auto; min-height:26px; padding:3px 8px; cursor:pointer; box-shadow:none;
+  font-family:inherit; font-size:12px; line-height:1.35;
+}
+#rows button.badge {border:1px solid transparent}
+#rows button.purpose-badge {color:var(--purpose-color); border:1px solid currentColor}
+#rows button.purpose-unknown {color:var(--ink); border:1px dashed var(--muted)}
+#rows button:is(.purpose-badge,.badge):is(:hover,:focus-visible) {
+  border-color:var(--accent); color:var(--accent);
+}
+dialog.quick-editor {
+  position:fixed; inset:auto; margin:0; width:min(350px,calc(100vw - 20px));
+  max-height:calc(100dvh - 20px); box-sizing:border-box; padding:14px;
+  overflow:auto; background:var(--sheet); color:var(--ink);
+  border:1px solid var(--rule); border-radius:14px; box-shadow:0 10px 36px #0002;
+}
+dialog.quick-editor::backdrop {background:rgba(20,24,32,.12)}
+.quick-heading {display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px}
+.quick-heading strong {font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.quick-heading button {font-size:20px; padding:0; width:30px; min-height:30px; flex-shrink:0}
+.quick-options {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:0; padding:0; min-width:0; border:0}
+.quick-options button {
+  display:flex; gap:5px; align-items:center; justify-content:center;
+  padding:7px 2px; min-height:39px; font-size:13px; font-weight:500; box-shadow:none;
+}
+.quick-options button::before {content:""; width:7px; height:7px; flex-shrink:0; border-radius:50%; background:var(--purpose-color,var(--cat,var(--muted)))}
+.quick-options button:is(:hover,:focus-visible,[aria-pressed=true]) {color:var(--ink); border-color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--sheet))}
+.quick-state {font-size:13px; margin:10px 0 0}
+.quick-state:empty, #quick-notice[hidden] {display:none}
+#quick-notice {
+  position:fixed; z-index:1000; bottom:24px; left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:14px; padding:10px 16px; border-radius:12px;
+  width:max-content; max-width:90vw; box-sizing:border-box; font-size:14px;
+  color:var(--paper); background:var(--ink); box-shadow:0 4px 18px #0002;
+}
+#quick-notice button {flex-shrink:0; color:inherit; min-height:28px; background:transparent; border:0; padding:0 4px; text-decoration:underline}
+@media(max-width:345px) {.quick-options {grid-template-columns:repeat(2,minmax(0,1fr))}}

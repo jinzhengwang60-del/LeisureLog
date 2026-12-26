@@ -54,11 +54,6 @@ function legend(summary, active) {
     button.append(el("i"), el("span", categoryLabels[category] || category), el("b", duration(seconds)));
     button.onclick = () => document.dispatchEvent(new CustomEvent("leisurelog:category", {detail: category}));
     li.append(button);
-    if (category === "unknown") {
-      const link = el("a", "确认类型", "legend-link");
-      link.href = "/unclassified?tab=category";
-      li.append(link);
-    }
     root.append(li);
   }
 }

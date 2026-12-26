@@ -1,10 +1,11 @@
+import {eventIds, quickEditor} from "./quick-edit.js?v=1";
 import {createTiming} from "./timing.js?v=timing1";
 import {openBrowserSetup} from "./browser.js";
 import {openGames} from "./games.js";
 import {openStorage} from "./storage.js?v=backup2";
 import {openRules} from "./rule-manager.js?v=content1";
-import {purposeLabels, fillSelect, contextBadges, createContextEditor, openContextRules} from "./activity-context.js?v=3";
-import {renderRibbon, titleDay} from "./timeline.js?v=activity3";
+import {purposeLabels, fillSelect, contextBadges, createContextEditor, openContextRules} from "./activity-context.js?v=4";
+import {renderRibbon, titleDay} from "./timeline.js?v=activity4";
 "use strict";
 import { createCorrection, categoryLabels } from "/static/correction.js?v=activity2";
 const $ = id => document.getElementById(id);
@@ -66,7 +67,11 @@ let offset=0,total=0,version=0,detailVersion=0,forceRibbon=false;
 const expanded=new Set();
 const selected=new Set();
 let pageEntries=[];
-const eventIds=item=>item.kind==="group"?[...new Set(item.sessions.flatMap(s=>s.event_ids))]:item.event_ids;
+const edit = quickEditor(async () => {
+  compareCache.clear();
+  forceRibbon = true;
+  await load();
+});
 function updateSelection(){
   $("selection-count").textContent=selected.size?`已选择 ${selected.size} 条活动记录`:"未选择活动";
   $("batch-context").disabled=$("clear-selection").disabled=selected.size===0;
@@ -88,8 +93,12 @@ $("day").value = linkedDay && /^\d{4}-\d{2}-\d{2}$/.test(linkedDay) ? linkedDay 
 if (!$("day").value) $("day").value = dayText(new Date());
 fillSelect($("purpose"),Object.entries(purposeLabels),"全部用途",new URLSearchParams(location.search).get("purpose")||"");
 fillSelect($("project"),[],"全部项目");
+if (new URLSearchParams(location.search).get("category") === "unknown") {
+  fillSelect($("category"), [["unknown", categories.unknown]], "全部类型", "unknown");
+}
 function setOptions(id,values,label){const chosen=$(id).value;$(id).replaceChildren(node("option",label));$(id).firstChild.value="";for(const value of values){const option=node("option",id==="category"?(categories[value]||value):(names[value]||value));option.value=value;$(id).append(option);}$(id).value=values.includes(chosen)?chosen:"";}
 async function load(){
+  $("only-pending").checked = $("purpose").value === "unknown";
   const ticket=++version;$("refresh").disabled=true;$("error").hidden=true;clearSelection();
   try{
     const params=new URLSearchParams({day:$("day").value,app:$("app").value,category:$("category").value,purpose:$("purpose").value,project_id:$("project").value||linkedProject,query:$("search").value,limit:pageSize,offset,view:$("grouped").checked?"grouped":"sessions",min_seconds:$("show-short").checked?0:60});
@@ -125,8 +134,20 @@ function renderRow(item,{group=false,child=false}={}){
   const selectionCell=node("td",undefined,"selection-cell"),select=node("input",undefined,"record-selection");select.type="checkbox";select.eventIds=eventIds(item);select.setAttribute("aria-label",`选择 ${item.classification.content||item.title||item.app} 的活动`);select.checked=select.eventIds.every(id=>selected.has(id));select.onchange=()=>{select.eventIds.forEach(id=>select.checked?selected.add(id):selected.delete(id));updateSelection();};selectionCell.append(select);row.append(selectionCell);
   const fmt=child?clock:shortClock,when=node("td",`${fmt(item.start_time)} – ${fmt(item.end_time)}`,"time");
   if(group)when.append(node("small",`${item.session_count} 段合并`,"group-count"));row.append(when);
-  const content=node("td",undefined,"content"),line=node("div",undefined,"app-line"),name=names[item.app]||item.app||"未知应用",icon=node("span",name.slice(0,1),"app-icon"),info=node("div");info.append(node("div",name,"app-name"));const title=node("div",item.classification.content||item.title||"无窗口标题","title");title.title=item.title;info.append(title);info.append(contextBadges(item.context,projectOptions));if(item.url && item.classification.content && item.title !== item.classification.content) info.append(node("div",item.title,"title"));line.append(icon,info);content.append(line);row.append(content);
-  const cat=node("td"),badge=node("span",categories[item.classification.category]||item.classification.category,"badge");badge.title=item.classification.origin==="manual"?"人工覆盖":"自动分类";badge.classList.add(`cat-${item.classification.category}`);cat.append(badge);if(item.classification.origin==="manual")cat.append(node("small","人工","manual-label"));if(item.retained_afk_seconds)cat.append(node("small",`计时保留 ${duration(item.retained_afk_seconds)}`,"manual-label"));row.append(cat,node("td",duration(item.recorded_seconds),"num"),node("td",duration(item.active_seconds),"num active-time"));
+  const content=node("td",undefined,"content"),line=node("div",undefined,"app-line"),name=names[item.app]||item.app||"未知应用",icon=node("span",name.slice(0,1),"app-icon"),info=node("div");info.append(node("div",name,"app-name"));const title=node("div",item.classification.content||item.title||"无窗口标题","title");title.title=item.title;info.append(title);
+  const scope = group ? name + " · " + item.session_count + " 段" : name;
+  const purpose = item.context?.purpose || "unknown";
+  info.append(contextBadges(item.context, projectOptions, anchor => {
+    edit(anchor, select.eventIds, {title: scope, purpose, pendingOnly: purpose === "unknown"});
+  }));
+  if(item.url && item.classification.content && item.title !== item.classification.content) info.append(node("div",item.title,"title"));line.append(icon,info);content.append(line);row.append(content);
+  const cat = node("td"), category = item.classification.category;
+  const badge = node("button", categories[category] || category, "badge");
+  badge.type = "button";
+  badge.title = "修改活动类型";
+  badge.setAttribute("aria-haspopup", "dialog");
+  badge.onclick = () => edit(badge, select.eventIds, {title: scope, category});
+  badge.classList.add(`cat-${item.classification.category}`);cat.append(badge);if(item.classification.origin==="manual")cat.append(node("small","人工","manual-label"));if(item.retained_afk_seconds)cat.append(node("small",`计时保留 ${duration(item.retained_afk_seconds)}`,"manual-label"));row.append(cat,node("td",duration(item.recorded_seconds),"num"),node("td",duration(item.active_seconds),"num active-time"));
   const timing=node("td"),bar=node("div",undefined,"bar"),den=item.recorded_seconds||1;const parts=[[Math.max(0,item.active_seconds-item.unverified_seconds),"confirmed"],[item.unverified_seconds,"uncertain"],[item.afk_seconds,"away"]];for(const [seconds,cls]of parts){const part=node("span",undefined,cls);part.style.width=`${seconds/den*100}%`;bar.append(part);}bar.title=`状态有记录 ${duration(parts[0][0])} · 待确认 ${duration(item.unverified_seconds)} · 离开 ${duration(item.afk_seconds)}`;timing.append(bar,node("div",item.afk_seconds?`离开 ${duration(item.afk_seconds)}`:item.unverified_seconds?"状态待确认":"状态已覆盖","bar-label"));row.append(timing);
   const action=node("td"),button=node("button",group?`展开 ${item.session_count} 段`:"查看","detail-button");
   if(group){button.setAttribute("aria-expanded","false");button.addEventListener("click",()=>toggleGroup(item,row));}else button.addEventListener("click",()=>showDetail(item));
@@ -173,14 +194,20 @@ $("grouped").onchange=()=>{savePref("grouped",$("grouped").checked);reset();};$(
 document.addEventListener("leisurelog:category",event=>{const value=$("category").value===event.detail?"":event.detail;$("category").value=value;if($("category").value!==value){const option=node("option",categories[value]||value);option.value=value;$("category").append(option);$("category").value=value;}reset();});
 let debounce;$("search").oninput=()=>{clearTimeout(debounce);debounce=setTimeout(reset,250);};$("refresh").onclick=()=>{forceRibbon=true;load();syncStatus();};$("prev-page").onclick=()=>{offset=Math.max(0,offset-pageSize);load();};$("next-page").onclick=()=>{offset+=pageSize;load();};$("close-detail").onclick=()=>$("detail").close();
 $("detail").addEventListener("click",event=>{if(event.target===$("detail")){const rect=$("detail").getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)$("detail").close();}});
-load();syncStatus();setInterval(()=>{if(!document.hidden){syncStatus();if(!$("detail").open&&!selected.size){forceRibbon=true;load();}}},60000);
+load();syncStatus();setInterval(()=>{if(!document.hidden){syncStatus();if(!document.querySelector("dialog[open]")&&!selected.size){forceRibbon=true;load();}}},60000);
 
 $("select-page").onchange=()=>{const ids=[...new Set(pageEntries.flatMap(eventIds))];ids.forEach(id=>$("select-page").checked?selected.add(id):selected.delete(id));updateSelection();};
 $("clear-selection").onclick=clearSelection;
-$("batch-context").onclick=async()=>{
-  const ticket=++detailVersion;const ids=[...selected];$("detail-name").textContent="批量修改活动归属";$("detail-body").replaceChildren(node("p","正在读取归属选项…"));$("detail").showModal();
-  try{const editor=await createContextEditor({events:ids.map(id=>({id}))},async message=>{$("detail").close();$("notice").textContent=message;$("notice").hidden=false;compareCache.clear();offset=0;forceRibbon=true;await load();},{batch:true});if(ticket===detailVersion&&$("detail").open)$("detail-body").replaceChildren(editor);}
-  catch(error){if(ticket===detailVersion)$("detail-body").replaceChildren(node("p",error.message));}
+$("batch-context").onclick = () => {
+  const ids = [...selected];
+  const pendingOnly = pageEntries.every(item =>
+    item.context?.purpose === "unknown" || !eventIds(item).some(id => selected.has(id))
+  );
+  edit($("batch-context"), ids, {title: "已选 " + ids.length + " 条记录", pendingOnly});
+};
+$("only-pending").onchange = () => {
+  $("purpose").value = $("only-pending").checked ? "unknown" : "";
+  reset();
 };
 
 $("manage-rules").onclick=()=>openRules(async()=>{offset=0;await load();});

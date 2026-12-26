@@ -45,6 +45,11 @@ class EventSelection(BaseModel):
         return self
 
 
+class CategoryEdit(EventSelection):
+    category: str = Field(min_length=1, max_length=100, pattern=r"\S")
+    previous_category: str = Field(min_length=1, max_length=100)
+
+
 class BatchOverrideRequest(OverrideRequest, EventSelection):
     remember_scope: Literal["app", "title", "domain", "url"] | None = None
 

@@ -5,114 +5,151 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../../src/leisurelog/api/static", file), "utf8");
-const script = read("confirmation.js").replace(/^import .*$/gm, "");
-const labels = read("activity-context.js").split("export function node")[0].replace("export ", "");
-const tick = () => new Promise(resolve => setImmediate(resolve));
+const script = ["activity-context.js", "category-labels.js", "quick-edit.js"]
+  .map(file => read(file).replace(/^import .*$/gm, "").replace(/^export /gm, "")).join("\n");
 
-function node(tag, textContent = "", className = "") {
+function element(tag) {
   return {
-    tag, textContent, className, children: [], value: "",
-    get childElementCount() { return this.children.length; },
+    tag, children: [], style: {}, offsetWidth: 350, offsetHeight: 200,
+    dataset: {}, classList: {add() {}}, value: "",
+    get options() { return this.children; },
+    get firstChild() { return this.children[0]; },
+    addEventListener() {},
+    querySelectorAll() { return []; },
     append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
     setAttribute(key, value) { this[key] = value; },
+    getBoundingClientRect() { return {left: 840, top: 600, bottom: 640}; },
     showModal() { this.open = true; },
     close() { this.open = false; this.onclose(); },
-    focus() {}, remove() {},
+    remove() {},
   };
 }
 
-async function page(count = 8) {
-  const elements = new Map(), requests = [], body = node("body");
-  const $ = id => {
-    if (!elements.has(id)) elements.set(id, node("div"));
-    return elements.get(id);
+function page(status = 200) {
+  const requests = [], notice = element("div"), body = element("body");
+  const env = {
+    document: {body, createElement: element, getElementById: () => notice, querySelector: () => null},
+    window: {innerWidth: 950, innerHeight: 680, addEventListener() {}, removeEventListener() {}},
+    async fetch(url, options) {
+      requests.push({url, method: options.method, body: options.body && JSON.parse(options.body)});
+      return {ok: status === 200, status, json: async () => ({change_id: "save1"})};
+    },
+    setTimeout() {}, clearTimeout() {},
   };
-  const groups = Array.from({length: count}, (_, i) => ({
-    source: "windows", app: "app" + i, app_name: "app" + i, website: "",
-    first_day: "2026-12-01", last_day: "2026-12-02", days: 2, sample_titles: [],
-    active_seconds: i === count - 1 ? 45 : 180,
-  }));
-  let last, fail = false;
-  async function contextRequest(url, options = {}) {
-    const {pathname, searchParams: params} = new URL(url, "http://localhost");
-    const data = options.body && JSON.parse(options.body);
-    requests.push({pathname, params, data});
-    if (pathname.endsWith("/events")) {
-      const id = params.get("app");
-      return {items: [{id, start_time: "2026-12-02T02:00:00Z", end_time: "2026-12-02T02:03:00Z"}], total_events: 1};
-    }
-    if (pathname.endsWith("/days")) return [{day: "2026-12-02", active_seconds: 80}];
-    if (options.method === "PUT") {
-      if (fail) throw Error("保存失败");
-      last = groups.splice(groups.findIndex(item => item.app === data.event_ids[0]), 1)[0];
-      return {change_id: "saved"};
-    }
-    if (pathname.endsWith("/undo")) { groups.unshift(last); return {}; }
-    const start = Number(params.get("offset"));
-    return {groups: groups.length, items: groups.slice(start, start + Number(params.get("limit")))};
-  }
-  vm.runInNewContext(labels + script, {
-    node, URL, URLSearchParams, contextRequest, appName: String, duration: String, openContextRules() {},
-    document: {body, getElementById: $, addEventListener() {}},
-    history: {replaceState() {}}, location: {href: "http://localhost/unclassified", search: ""},
-  });
-  await tick();
-  const rows = () => $("pending-groups").children.filter(item => item.tag === "article");
+  vm.runInNewContext(script, env);
   const dialog = () => body.children.at(-1);
-  const choices = () => dialog().children.find(item => item.tag === "fieldset").children;
-  return {$, rows, dialog, choices, requests, fail() { fail = true; }};
+  const choices = () => dialog().children[1].children;
+  let refreshes = 0;
+  return {env, dialog, notice, requests, choices, refreshes: () => refreshes,
+    edit: env.quickEditor(async () => { refreshes++; })};
 }
 
-test("five dated groups, single-purpose save, undo and no skipped group after a deletion", async () => {
-  const {$, rows, choices, requests} = await page();
-  assert.equal(rows().length, 5);
-  assert.match(rows()[0].children[0].children[1].textContent, /2026-12-01 至 2026-12-02/);
-  assert.equal(requests[0].params.has("start"), false);
-  await rows()[0].children[2].onclick();
+test("a merged row targets only its unique event IDs, a child targets only itself", () => {
+  const {env} = page();
+  const sessions = [{event_ids: ["a", "b"]}, {event_ids: ["c", "b"]}];
+  assert.deepEqual([...env.eventIds({kind: "group", sessions})], ["a", "b", "c"]);
+  assert.deepEqual([...env.eventIds(sessions[1])], ["c", "b"]);
+});
+
+test("clicking an unknown purpose offers seven choices, saves only purpose and allows undo", async () => {
+  const {env, edit, choices, requests, notice, refreshes, dialog} = page();
+  const button = env.contextBadges({}, [], anchor =>
+    edit(anchor, ["a", "b"], {title: "Editor", purpose: "unknown", pendingOnly: true})
+  ).children[0];
+  assert.equal(button.tag, "button");
+  button.onclick();
+  assert.equal(dialog().style.left, "590px");
+  assert.equal(dialog().style.top, "392px");
   assert.deepEqual(choices().map(item => item.textContent), ["工作", "学习", "创作", "沟通", "娱乐", "系统操作", "其他"]);
-  await choices()[1].onclick();
-  assert.deepEqual(requests.at(-1).data, {event_ids: ["app0"], purpose: "study", pending_only: true});
-  assert.equal(rows().length, 4);
-  await $("pending-notice").children[1].onclick();
-  assert.equal(rows().length, 5);
-  await rows()[0].children[2].onclick();
-  await choices()[0].onclick();
-  await $("pending-next").onclick();
-  assert.deepEqual(rows().map(row => row.children[0].children[0].textContent), ["app5", "app6"]);
-  assert.equal($("pending-short").hidden, false);
-  await $("pending-short").onclick();
-  assert.equal(rows()[0].children[0].children[0].textContent, "app7");
+  await Promise.all([choices()[1].onclick(), choices()[0].onclick()]);
+  assert.deepEqual(requests, [{url: "/api/events/context", method: "PUT",
+    body: {event_ids: ["a", "b"], purpose: "study", pending_only: true}}]);
+  assert.equal(dialog().open, false);
+  await notice.children[1].onclick();
+  assert.equal(requests.at(-1).url, "/api/activity-context/changes/save1/undo");
+  assert.equal(refreshes(), 2);
 });
 
-test("daily confirmation restricts the query and refreshes remaining dates", async () => {
-  const {rows, requests, choices} = await page();
-  const details = rows()[0].children[3];
-  details.open = true;
-  await details.ontoggle();
-  await details.children[1].children[0].children[1].onclick();
-  const query = requests.at(-1).params;
-  assert.equal(query.get("start"), "2026-12-02");
-  assert.equal(query.get("end"), query.get("start"));
-  await choices()[0].onclick();
-  await tick();
-  assert.equal(rows()[0].children[1].textContent, "80");
-  assert.equal(rows()[0].children.length, 3);
+test("existing labels can be edited, read-only contexts stay passive", async () => {
+  const {env, edit, requests, choices} = page();
+  assert.equal(env.contextBadges({purpose: "work"}).children[0].tag, "span");
+  edit(element("button"), ["a"], {title: "Editor", purpose: "work"});
+  assert.equal(choices()[0]["aria-pressed"], "true");
+  await choices()[2].onclick();
+  assert.equal(requests[0].body.pending_only, false);
+  assert.equal(requests[0].body.purpose, "create");
 });
 
-test("success never refills a finished round and failures leave choices available", async () => {
-  const {$, rows, choices, fail, dialog} = await page();
-  for (let index = 0; index < 5; ++index) {
-    await rows()[0].children[2].onclick();
-    await choices()[0].onclick();
-  }
-  assert.equal(rows().length, 0);
-  assert.equal($("pending-next").hidden, false);
-  await $("pending-next").onclick();
-  fail();
-  await rows()[0].children[2].onclick();
-  await choices()[1].onclick();
+test("type edit checks the old category without sending tags or content", async () => {
+  const {edit, choices, requests} = page();
+  edit(element("button"), ["x"], {title: "Editor", category: "unknown"});
+  await choices().find(option => option.textContent === "编程").onclick();
+  assert.deepEqual(requests[0], {url: "/api/events/category", method: "PUT",
+    body: {event_ids: ["x"], category: "coding", previous_category: "unknown"}});
+});
+
+test("stale choices remain recoverable and oversized selections never write", async () => {
+  const {edit, dialog, choices, requests, refreshes} = page(409);
+  edit(element("button"), Array(1001).fill("x"), {title: "Editor"});
+  assert.equal(dialog(), undefined);
+  edit(element("button"), ["x"], {title: "Editor", pendingOnly: true});
+  await choices()[0].onclick();
+  assert.equal(requests.length, 1);
+  assert.equal(refreshes(), 0);
   assert.equal(dialog().open, true);
-  assert.equal(dialog().children[1].textContent, "保存失败");
-  assert.equal(rows().length, 2);
+  assert.equal(dialog().children[1].disabled, false);
+  assert.match(dialog().children[2].textContent, /刷新/);
+});
+
+test("dashboard wires pending filter and batch action to just the checked row", async () => {
+  const {env, choices} = page();
+  const nodes = new Map(), requests = [];
+  const get = id => {
+    if (!nodes.has(id)) nodes.set(id, element("div"));
+    return nodes.get(id);
+  };
+  const row = {
+    app: "Editor", classification: {category: "unknown"}, context: {purpose: "unknown"},
+    start_time: "2026-12-26T01:00:00Z", end_time: "2026-12-26T01:05:00Z",
+    recorded_seconds: 300, active_seconds: 300, afk_seconds: 0, unverified_seconds: 0,
+  };
+  const group = {...row, kind: "group", session_count: 2,
+    sessions: [{event_ids: ["a"]}, {event_ids: ["b"]}]};
+  Object.assign(env.document, {getElementById: get, querySelectorAll: () => [], addEventListener() {}});
+  Object.assign(env, {
+    URLSearchParams, location: {search: ""}, setInterval() {}, titleDay() {}, renderRibbon() {},
+    openGames() {}, openBrowserSetup() {},
+    async fetch(url, options) {
+      requests.push({url, data: options.body && JSON.parse(options.body)});
+      const data = url.startsWith("/api/dashboard?") ? {
+        total: 2, view: "grouped", items: [group, {...row, event_ids: ["other"]}],
+        options: {apps: [], categories: [], projects: []},
+        summary: {active_seconds_by_category: {}, recorded_seconds_by_category: {}},
+      } : {};
+      return {ok: true, json: async () => data};
+    },
+  });
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  vm.runInNewContext("(() => {\n" + read("app.js").replace(/^import .*$/gm, "") + "\n})()", env);
+  await tick();
+  assert.equal(get("error").hidden, true, get("error").textContent);
+  get("only-pending").checked = true;
+  get("only-pending").onchange();
+  await tick();
+  assert.match(requests.at(-1).url, /purpose=unknown/);
+  const first = get("rows").children[0];
+  const check = first.children[0].children[0];
+  check.checked = true;
+  check.onchange();
+  assert.equal(get("batch-context").disabled, false);
+  get("batch-context").onclick();
+  await choices()[1].onclick();
+  assert.deepEqual(requests.find(item => item.data).data,
+    {event_ids: ["a", "b"], purpose: "study", pending_only: true});
+  get("purpose").value = "study";
+  get("purpose").onchange();
+  await tick();
+  assert.equal(get("only-pending").checked, false);
+  assert.match(requests.at(-1).url, /purpose=study/);
 });
