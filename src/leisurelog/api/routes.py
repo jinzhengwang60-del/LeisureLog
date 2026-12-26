@@ -8,6 +8,7 @@ from sqlalchemy import text
 from leisurelog import DATABASE_REVISION, __version__
 from leisurelog.api.schemas import (
     BatchOverrideRequest,
+    CategoryEdit,
     EventSelection,
     OverrideRequest,
     SyncRequest,
@@ -117,6 +118,16 @@ def sessions(svc: Service, limit: Limit = 100, offset: Offset = 0):
 @router.post("/api/reprocess")
 def reprocess(svc: Service):
     return svc.rebuild()
+
+
+@router.put("/api/events/category")
+def edit_category(body: CategoryEdit, svc: Service):
+    try:
+        return svc.change_category(body.event_ids, body.category, body.previous_category)
+    except KeyError as exc:
+        raise HTTPException(404, "Activity no longer exists") from exc
+    except ValueError as exc:
+        raise HTTPException(409, "Activity category has changed") from exc
 
 
 @router.put("/api/events/overrides")

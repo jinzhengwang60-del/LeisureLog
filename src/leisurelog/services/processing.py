@@ -28,6 +28,9 @@ class ProcessingService:
     def refresh_context(self, selected):
         """Update attribution using existing resolved facts, without reclassifying history."""
         window_ids = {event.window_event_id for event in selected}
+        return self.refresh_windows(window_ids)
+
+    def refresh_windows(self, window_ids):
         overrides = self.repo.context_overrides(window_ids=window_ids)
         classifiers = [
             LearnedContextClassifier(self.repo.context_rules()),
@@ -40,7 +43,45 @@ class ProcessingService:
             if context != event.context:
                 changed.append(replace(event, context=context))
         self.repo.save_contexts(changed)
-        batches = self.repo.context_batches({event.id for event in changed})
+        return self._refresh_sessions(changed)
+
+    def change_category(self, event_ids, category, previous_category):
+        """Change only the type of selected resolved events, retaining their own metadata."""
+        selected = self.repo.resolved_events(ids=event_ids)
+        if {e.id for e in selected} != set(event_ids):
+            raise KeyError("Missing activity")
+        if any(e.classification.category != previous_category for e in selected):
+            raise ValueError("Activity category has changed")
+        overrides = self.repo.context_overrides(window_ids={e.window_event_id for e in selected})
+        timing = self.repo.timing_overrides()
+        classifiers = [
+            LearnedContextClassifier(self.repo.context_rules()),
+            *self.pipeline.context_classifiers,
+            CategoryPurposeClassifier(),
+        ]
+        changed = []
+        for event in selected:
+            value = replace(event.classification, category=category.strip(), origin="manual")
+            self.repo.set_override(event.id, value)
+            updated = replace(event, classification=value)
+            if event.id == event.window_event_id:
+                self.repo.save_classification(updated)
+            policy, origin = resolve_timing(updated, timing, self.pipeline.timing_rules)
+            changed.append(
+                replace(
+                    updated,
+                    context=resolve_context(updated, classifiers, overrides),
+                    timing_policy=policy,
+                    timing_origin=origin,
+                )
+            )
+        self.repo.save_resolved(changed)
+        result = self._refresh_sessions(changed, category_edit=True)
+        self.repo.clear_changes()
+        return {"updated": len(changed), **result}
+
+    def _refresh_sessions(self, changed, *, category_edit=False):
+        batches = self.repo.context_batches({event.id for event in changed}, self.gap_seconds)
         old_ids = {key for ids, _ in batches for key in ids}
         events = [event for _, values in batches for event in values]
         sessions = [
@@ -61,11 +102,13 @@ class ProcessingService:
             for event in self.repo.idle_events(scope=scope[start : start + 128])
         ]
         apply_idle(sessions, events, idle)
+        if category_edit:
+            self.repo.register_content(identities(sessions))
         self.repo.replace_context_sessions(
             sessions, old_ids, daily_activity(sessions, events, idle)
         )
         self.last_work = {
-            "mode": "context",
+            "mode": "category" if category_edit else "context",
             "processed_windows": 0,
             "processed_events": len(events),
             "changed_contexts": len(changed),

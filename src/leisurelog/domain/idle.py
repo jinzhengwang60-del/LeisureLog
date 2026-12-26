@@ -1,5 +1,6 @@
 """Half-open interval arithmetic; AFK wins if source statuses conflict."""
 
+from bisect import bisect_right
 from collections import defaultdict
 
 from leisurelog.domain.models import ActivityEvent, IdleEvent, Session
@@ -24,7 +25,11 @@ def seconds(intervals):
 
 def intersection(left, right):
     result = []
-    i = j = 0
+    if not left or not right:
+        return result
+    # Both inputs are sorted and disjoint. Skip earlier AFK history per Session.
+    i = 0
+    j = bisect_right(right, left[0][0], key=lambda interval: interval[1])
     while i < len(left) and j < len(right):
         start, end = max(left[i][0], right[j][0]), min(left[i][1], right[j][1])
         if start < end:

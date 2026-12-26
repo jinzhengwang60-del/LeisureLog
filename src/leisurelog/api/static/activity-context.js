@@ -45,10 +45,17 @@ export function fillSelect(select, entries, title, chosen = select.value) {
   select.value = [...select.options].some(o => o.value === chosen) ? chosen : "";
 }
 
-export function contextBadges(context = {}, projects = []) {
+export function contextBadges(context = {}, projects = [], editPurpose) {
   const box = node("span", undefined, "context-badges");
   const purpose = context?.purpose || "unknown";
-  box.append(node("span", purposeLabels[purpose] || purpose, `purpose-badge purpose-${purpose}`));
+  const badge = node(editPurpose ? "button" : "span", purposeLabels[purpose] || purpose, `purpose-badge purpose-${purpose}`);
+  if (editPurpose) {
+    badge.type = "button";
+    badge.title = "修改用途";
+    badge.setAttribute("aria-haspopup", "dialog");
+    badge.onclick = () => editPurpose(badge);
+  }
+  box.append(badge);
   if (context?.purpose_origin === "manual") box.append(node("small", "人工", "manual-label"));
   const project = projects.find(p => p.id === context?.project_id);
   if (project) {
@@ -70,12 +77,11 @@ export function attributionPayload(ids, purpose, project, scope = "", matchText 
   return body;
 }
 
-export async function createContextEditor(data, onSaved, {batch = false} = {}) {
+export async function createContextEditor(data, onSaved) {
   const options = await contextRequest("/api/activity-context/options");
   const form = node("form", undefined, "context-editor");
-  form.append(node("h3", batch ? "批量修改用途与项目" : "用途与项目"));
-  if (!batch) form.append(contextBadges(data.session.context, options.projects));
-  else form.append(node("p", `将修改所选的 ${data.events.length} 条活动记录；保持当前归属的字段不会被覆盖。`, "context-help"));
+  form.append(node("h3", "用途与项目"));
+  form.append(contextBadges(data.session.context, options.projects));
   form.append(node("p", "用途独立于活动类型。可以把视频归为学习，也可以把多个应用关联到同一项目。", "context-help"));
   const fields = node("div", undefined, "context-fields");
   const purpose = node("select"), project = node("select"), scope = node("select");
@@ -132,7 +138,7 @@ export async function createContextEditor(data, onSaved, {batch = false} = {}) {
     }
     impact.hidden = false; save.textContent = "确认规则并保存";
   }
-  if (!batch && ids.length) {
+  if (ids.length) {
     const explanation = node("details", undefined, "context-explanation"), summary = node("summary", "为什么这样归属？"), content = node("div");
     explanation.append(summary, content); form.insertBefore(explanation, fields);
     let loaded = false;

@@ -113,9 +113,12 @@ class ActivityContextService:
         }
 
     def attribute(
-        self, event_ids, assignments, remember_scope=None, match_text=None, preview_token=None
+        self, event_ids, assignments, remember_scope=None, match_text=None, preview_token=None,
+        *, pending_only=False,
     ):
         selected = self._selected(event_ids, assignments)
+        if pending_only and any(event.context.purpose != "unknown" for event in selected):
+            raise DecisionChanged("Selected purposes have already changed")
         if preview_token is not None:
             if (
                 not remember_scope
@@ -178,7 +181,17 @@ class ActivityContextService:
                 "These decisions changed after this operation; undo newer changes first"
             )
         self.store.restore_decisions(change["before"])
-        result = self.processing.rebuild()
+        if rule_id is not None:
+            result = self.processing.rebuild()
+        else:
+            # Source windows survive browser re-segmentation even when old IDs do not.
+            windows = {
+                value["window_event_id"]
+                for snapshot in (change["before"], after)
+                for value in snapshot["overrides"].values()
+                if value is not None
+            }
+            result = self.processing.refresh_windows(windows)
         self.store.mark_undone(change_id)
         return {"undone": change_id, **result}
 

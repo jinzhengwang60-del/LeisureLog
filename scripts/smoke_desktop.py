@@ -154,7 +154,7 @@ def main():
                 "/game-preferences",
                 "/library",
             ):
-                assert client.get(page).status_code == 200, page
+                assert client.get(page, follow_redirects=True).status_code == 200, page
             for asset in (
                 "appearance-init.js",
                 "setup.js",

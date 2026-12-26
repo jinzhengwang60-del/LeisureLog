@@ -99,22 +99,24 @@ def test_read_permissions_do_not_grant_details_or_manual_writes(app_context):
 @pytest.mark.parametrize("failure", ["exception", "invalid", "timeout"])
 def test_analysis_failure_withdraws_pages_and_core_sync_recovers(app_context, monkeypatch, failure):
     client, app, payloads, _, _ = app_context
-    original, release = GameAnalysis.run, Event()
-    app.state.plugins.extensions._timeout = 0.08
+    # The request deadline also covers preparing the snapshot before the plugin runs.
+    original, entered, release = GameAnalysis.run, Event(), Event()
 
     def fail(self, request):
         if self.view != "listing":
             return original(self, request)
+        entered.set()
         if failure == "exception":
             raise RuntimeError("private title must not appear in plugin state")
         if failure == "invalid":
             return {"repository": object()}
-        release.wait(3)
+        release.wait(10)
         return original(self, request)
 
     monkeypatch.setattr(GameAnalysis, "run", fail)
     try:
         assert client.get("/api/game-statistics").status_code == 503
+        assert entered.is_set(), "request failed before the injected plugin failure"
         state = status(app.state.plugins, ANALYSIS_ID)
         assert state["state"] == "failed"
         assert "private title" not in json.dumps(state)
@@ -129,7 +131,6 @@ def test_analysis_failure_withdraws_pages_and_core_sync_recovers(app_context, mo
         release.set()
     eventually(lambda: not app.state.plugins._workers.busy(ANALYSIS_ID))
     monkeypatch.setattr(GameAnalysis, "run", original)
-    app.state.plugins.extensions._timeout = 2
     enable(client).raise_for_status()
     assert client.get("/api/game-statistics").status_code == 200
 

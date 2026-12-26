@@ -6,7 +6,7 @@
     sticker: {name: "手帐", href: "/static/style.css?v=art2"},
     minimal: {name: "素白", href: "/static/skins/minimal.css?v=art2"},
     terminal: {name: "旧电脑", href: "/static/skins/terminal.css?v=art2"},
-    sunny: {name: "窗边", href: "/static/skins/sunny.css?v=art2"},
+    sunny: {name: "自定义封面", href: "/static/skins/sunny.css?v=cover1"},
     editorial: {name: "周刊", href: "/static/skins/editorial.css?v=art2"},
     arcade: {name: "掌机", href: "/static/skins/arcade.css?v=art2"},
   };

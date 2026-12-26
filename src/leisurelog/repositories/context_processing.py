@@ -2,7 +2,7 @@
 
 from dataclasses import asdict
 
-from sqlalchemy import delete, select, tuple_, update
+from sqlalchemy import DateTime, delete, select, type_coerce, update
 
 from leisurelog.domain.processing import context_neighborhood
 from leisurelog.repositories.models import (
@@ -35,33 +35,32 @@ class SQLiteContextProcessing:
             self.db.execute(update(ResolvedEventRow), values)
             self.db.flush()
 
-    def session_groups(self, changed_ids):
-        row = ResolvedEventRow
-        streams = set()
+    def session_groups(self, changed_ids, gap_seconds):
+        row = SessionRow
+        seeds = {}
         for batch in chunks(changed_ids):
-            streams.update(
-                self.db.execute(
-                    select(row.source, row.device, row.stream).where(row.id.in_(batch)).distinct()
-                )
+            query = (
+                select(row.source, row.device, row.stream, row.id)
+                .join(SessionEventRow, row.id == SessionEventRow.session_id)
+                .where(SessionEventRow.event_id.in_(batch))
             )
+            for source, device, stream, key in self.db.execute(query):
+                seeds.setdefault((source, device, stream), set()).add(key)
+
         result = []
-        # Only ordering metadata is read from the stream; other activity payloads stay unloaded.
-        for batch in chunks(streams):
-            membership = self.db.execute(
+        for (source, device, stream), ids in seeds.items():
+            # Compare stored UTC times directly. Only the edited Sessions need
+            # the event membership join; other payloads stay unloaded.
+            sessions = self.db.execute(
                 select(
-                    row.source,
-                    row.device,
-                    row.stream,
-                    SessionEventRow.session_id,
                     row.id,
-                    row.start_time,
-                    row.end_time,
+                    type_coerce(row.start_time, DateTime),
+                    type_coerce(row.end_time, DateTime),
                 )
-                .join(SessionEventRow, row.id == SessionEventRow.event_id)
-                .where(tuple_(row.source, row.device, row.stream).in_(batch))
-                .order_by(row.source, row.device, row.stream, row.start_time, row.end_time, row.id)
+                .where(row.source == source, row.device == device, row.stream == stream)
+                .order_by(row.start_time)
             )
-            result.extend(context_neighborhood(membership, changed_ids))
+            result.extend(context_neighborhood(sessions, ids, gap_seconds))
         return result
 
     def session_events(self, session_ids):

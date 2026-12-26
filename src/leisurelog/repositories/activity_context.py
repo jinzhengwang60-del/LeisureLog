@@ -299,12 +299,9 @@ class SQLiteContext:
         day, session = DailyActivityRow, SessionRow
         app = func.leisurelog_casefold(session.app)
         website = func.leisurelog_hostname(session.url)
-        conditions = [
-            day.day >= start,
-            day.day <= end,
-            day.purpose == "unknown",
-            day.active_seconds > 0,
-        ]
+        conditions = [day.purpose == "unknown", day.active_seconds > 0]
+        if start is not None:
+            conditions.extend([day.day >= start, day.day <= end])
         if search:
             conditions.append(
                 app.contains(search.casefold(), autoescape=True)
@@ -319,6 +316,8 @@ class SQLiteContext:
                 func.sum(day.active_seconds).label("active_seconds"),
                 func.count(func.distinct(day.session_id)).label("sessions"),
                 func.count(func.distinct(day.day)).label("days"),
+                func.min(day.day).label("first_day"),
+                func.max(day.day).label("last_day"),
                 func.max(session.end_time).label("last_seen"),
                 func.min(session.title).label("sample_title"),
             )
@@ -330,35 +329,58 @@ class SQLiteContext:
         groups, seconds = self.db.execute(
             select(func.count(), func.coalesce(func.sum(facts.c.active_seconds), 0))
         ).one()
+        order = [facts.c.active_seconds.desc()]
+        if start is None:
+            # Halve weight after 30 days, with a modest boost for repeated use.
+            age = func.julianday(func.date("now", "+8 hours")) - func.julianday(facts.c.last_day)
+            frequency = 1 + func.min(facts.c.days - 1, 10) * 0.05
+            score = facts.c.active_seconds * frequency / (1 + func.max(age, 0) / 30.0)
+            order = [(facts.c.active_seconds >= 60).desc(), score.desc(), facts.c.last_day.desc()]
         rows = self.db.execute(
             select(facts)
-            .order_by(facts.c.active_seconds.desc(), facts.c.source, facts.c.app, facts.c.website)
+            .order_by(*order, facts.c.source, facts.c.app, facts.c.website)
             .limit(limit)
             .offset(offset)
         ).mappings()
         return {"groups": groups, "active_seconds": seconds, "items": [dict(row) for row in rows]}
 
+    def pending_days(self, source, app, website):
+        day, session = DailyActivityRow, SessionRow
+        query = (
+            select(day.day, func.sum(day.active_seconds).label("active_seconds"))
+            .join(session, day.session_id == session.id)
+            .where(*self._pending_group(source, app, website))
+            .group_by(day.day)
+            .order_by(day.day.desc())
+        )
+        return [dict(row) for row in self.db.execute(query).mappings()]
+
+    @staticmethod
+    def _pending_group(source, app, website):
+        return [
+            DailyActivityRow.purpose == "unknown",
+            DailyActivityRow.active_seconds > 0,
+            SessionRow.source == source,
+            func.leisurelog_casefold(SessionRow.app) == app.casefold(),
+            func.leisurelog_hostname(SessionRow.url) == website.casefold(),
+        ]
+
     def pending_events(self, start, end, source, app, website, limit, offset):
         row, session, day = ResolvedEventRow, SessionRow, DailyActivityRow
-        zone = timezone(timedelta(hours=8))
-        begin = datetime.combine(start, time.min, zone)
-        finish = datetime.combine(end + timedelta(days=1), time.min, zone)
+        conditions = self._pending_group(source, app, website)
+        if start is not None:
+            zone = timezone(timedelta(hours=8))
+            begin = datetime.combine(start, time.min, zone)
+            finish = datetime.combine(end + timedelta(days=1), time.min, zone)
+            conditions.extend([
+                day.day >= start, day.day <= end, row.end_time > begin, row.start_time < finish
+            ])
         statement = (
             select(row.id)
             .join(SessionEventRow, row.id == SessionEventRow.event_id)
             .join(session, SessionEventRow.session_id == session.id)
             .join(day, day.session_id == session.id)
-            .where(
-                day.day >= start,
-                day.day <= end,
-                day.purpose == "unknown",
-                day.active_seconds > 0,
-                row.end_time > begin,
-                row.start_time < finish,
-                session.source == source,
-                func.leisurelog_casefold(session.app) == app.casefold(),
-                func.leisurelog_hostname(session.url) == website.casefold(),
-            )
+            .where(*conditions)
             .distinct()
         )
         total = self.db.scalar(select(func.count()).select_from(statement.subquery()))

@@ -370,7 +370,7 @@ def test_undo_failure_rolls_back_decisions_audit_and_statistics(app_context, mon
     def fail(*args, **kwargs):
         raise RuntimeError("Undo processing failed")
 
-    monkeypatch.setattr(SQLiteRepository, "replace_daily", fail)
+    monkeypatch.setattr(SQLiteRepository, "replace_context_sessions", fail)
     with pytest.raises(RuntimeError, match="Undo processing failed"):
         client.post(f"/api/activity-context/changes/{saved['change_id']}/undo")
     assert events(client) == before
@@ -438,3 +438,83 @@ def test_pending_range_validation(app_context, endpoint):
     params = {**RANGE, "source": "aw", "app": "code.exe"}
     for values in [{"end": "2026-09-28"}, {"limit": 0}, {"limit": 1001}, {"end": "9999-12-31"}]:
         assert client.get(endpoint, params={**params, **values}).status_code == 422
+
+
+def test_inbox_all_history_day_selection_and_stale_save(app_context):
+    client, _, payloads, _, _ = app_context
+    payloads.clear()
+    add(payloads, 1, 0, "Code.exe", "first", 100)
+    add(payloads, 2, 2 * 86400, "CODE.exe", "second", 80)
+    add(payloads, 3, 2 * 86400 + 100, "brief.exe", "short", 20)
+    client.post(
+        "/api/sync/activitywatch",
+        json={**WINDOW, "end": (START + timedelta(days=3)).isoformat()},
+    ).raise_for_status()
+    path = "/api/activity-context/pending"
+    data = client.get(path, params={"limit": 1}).json()
+    assert data["groups"] == 2
+    group = data["items"][0]
+    assert (group["first_day"], group["last_day"], group["days"]) == ("2026-09-29", "2026-10-01", 2)
+    assert client.get(path, params={"offset": 1}).json()["items"][0]["active_seconds"] == 20
+    key = {field: group[field] for field in ("source", "app", "website")}
+    days = client.get(path + "/days", params=key).json()
+    assert days == [
+        {"day": "2026-10-01", "active_seconds": 80},
+        {"day": "2026-09-29", "active_seconds": 100},
+    ]
+    assert client.get(path + "/events", params=key).json()["total_events"] == 2
+    rows = client.get(path + "/events", params={**key, **RANGE}).json()
+    assert rows["total_events"] == 1
+    event_id = rows["items"][0]["id"]
+    project = create_project(client)
+    attribute(client, [event_id], project_id=project["id"])
+    body = {"event_ids": [event_id], "purpose": "study", "pending_only": True}
+    saved = client.put("/api/events/context", json=body).json()
+    conflict = client.put("/api/events/context", json={**body, "purpose": "work"})
+    assert conflict.status_code == 409
+    item = next(e for e in events(client) if e["id"] == event_id)
+    assert item["context"]["purpose"] == "study"
+    assert item["context"]["project_id"] == project["id"]
+    assert client.get("/api/activity-context/rules").json() == []
+    assert client.get(path + "/days", params=key).json() == days[:1]
+    client.post(f"/api/activity-context/changes/{saved['change_id']}/undo").raise_for_status()
+    assert client.get(path + "/days", params=key).json() == days
+    for endpoint in (path, path + "/events"):
+        assert client.get(endpoint, params={**key, "start": RANGE["start"]}).status_code == 422
+
+
+def test_home_replaces_inbox_and_keeps_old_bookmarks(app_context):
+    client, *_ = app_context
+    for tab, query in [("purpose", "purpose=unknown"), ("category", "category=unknown")]:
+        response = client.get("/unclassified", params={"tab": tab})
+        assert response.url.path == "/" and response.url.query.decode() == query
+        assert 'id="only-pending"' in response.text
+        assert "批量修改用途" in response.text
+        assert 'href="/unclassified"' not in response.text
+
+
+def test_inline_category_keeps_each_records_labels_and_checks_stale_edits(app_context):
+    client, _, payloads, _, _ = app_context
+    payloads.clear()
+    for i in range(3):
+        add(payloads, i + 1, i * 120, "Code.exe", "editor", 90)
+    client.post("/api/sync/activitywatch", json=WINDOW).raise_for_status()
+    ids = [item["id"] for item in events(client)]
+    for i, key in enumerate(ids[:2]):
+        client.put("/api/events/overrides", json={
+            "event_ids": [key], "category": "reading", "content": "Book", "tags": [str(i)],
+        }).raise_for_status()
+    attribute(client, [ids[0]], purpose="study")
+    body = {"event_ids": ids[:2], "category": "video", "previous_category": "reading"}
+    client.put("/api/events/category", json=body).raise_for_status()
+    assert client.put("/api/events/category", json=body).status_code == 409
+    missing = {**body, "event_ids": ["missing"]}
+    assert client.put("/api/events/category", json=missing).status_code == 404
+    client.post("/api/reprocess").raise_for_status()
+    rows = events(client)
+    assert rows[0]["context"]["purpose"] == "study"
+    assert rows[2]["classification"]["category"] == "unknown"
+    for i, row in enumerate(rows[:2]):
+        assert row["classification"]["category"] == "video"
+        assert row["classification"]["content"] == "Book"
+        assert row["classification"]["tags"] == [str(i)]

@@ -27,6 +27,7 @@ router = APIRouter()
 
 class AttributionRequest(EventSelection):
     purpose: Purpose | None = None
+    pending_only: bool = False
     project_id: str | None = Field(default=None, min_length=1, max_length=100)
     remember_scope: Literal["app", "title", "domain", "url", "title_contains"] | None = None
     match_text: str | None = Field(default=None, min_length=2, max_length=300)
@@ -83,7 +84,8 @@ def attribute(body: AttributionRequest, svc: Service):
     values = body.model_dump(include={"purpose", "project_id"}, exclude_unset=True)
     try:
         return context_service(svc).attribute(
-            body.event_ids, values, body.remember_scope, body.match_text, body.preview_token
+            body.event_ids, values, body.remember_scope, body.match_text, body.preview_token,
+            pending_only=body.pending_only,
         )
     except (KeyError, ValueError) as exc:
         handle_error(exc)
@@ -105,8 +107,8 @@ def preview_rule(body: AttributionRequest, svc: ReadService):
 @router.get("/api/activity-context/pending")
 def pending(
     svc: ReadService,
-    start: date = Query(le=date(9998, 12, 31)),
-    end: date = Query(le=date(9998, 12, 31)),
+    start: date | None = Query(default=None, le=date(9998, 12, 31)),
+    end: date | None = Query(default=None, le=date(9998, 12, 31)),
     limit: int = Query(default=40, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     search: str = Query(default="", max_length=300),
@@ -120,8 +122,8 @@ def pending(
 @router.get("/api/activity-context/pending/events")
 def pending_events(
     svc: ReadService,
-    start: date = Query(le=date(9998, 12, 31)),
-    end: date = Query(le=date(9998, 12, 31)),
+    start: date | None = Query(default=None, le=date(9998, 12, 31)),
+    end: date | None = Query(default=None, le=date(9998, 12, 31)),
     source: str = Query(min_length=1, max_length=100),
     app: str = Query(min_length=1, max_length=300),
     website: str = Query(default="", max_length=300),
@@ -135,6 +137,16 @@ def pending_events(
         )
     except ValueError as exc:
         handle_error(exc)
+
+
+@router.get("/api/activity-context/pending/days")
+def pending_days(
+    svc: ReadService,
+    source: str = Query(min_length=1, max_length=100),
+    app: str = Query(min_length=1, max_length=300),
+    website: str = Query(default="", max_length=300),
+):
+    return SQLiteContext(svc.repo.db).pending_days(source, app, website)
 
 
 @router.delete("/api/events/context")
