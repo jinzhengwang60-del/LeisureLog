@@ -1,11 +1,22 @@
-import {node, contextRequest, createContextEditor, openContextRules} from "./activity-context.js?v=3";
-import {duration, appName, presetDates} from "./report-ui.js?v=3";
+import {node, contextRequest, purposeLabels, openContextRules} from "./activity-context.js?v=3";
+import {duration, appName} from "./report-ui.js?v=3";
 
-const $ = id => document.getElementById(id), pageSize = 40;
-let offset = 0, ticket = 0, groups = 0;
+const $ = id => document.getElementById(id);
 const initial = new URLSearchParams(location.search);
-const params = () => new URLSearchParams({start: $("pending-start").value, end: $("pending-end").value,
-  search: $("pending-search").value.trim(), limit: pageSize, offset});
+const endpoint = "/api/activity-context/pending";
+const size = 5;
+const key = group => new URLSearchParams({source: group.source, app: group.app, website: group.website}).toString();
+const nameOf = group => group.website || appName(group.app_name);
+const dates = group => group.days === 1 ? group.first_day : group.first_day + " 至 " + group.last_day + " · 共 " + group.days + " 天";
+let ticket = 0, round, busy = false;
+
+function setBusy(value) {
+  busy = value;
+  $("pending-groups").inert = value;
+  $("pending-next").disabled = $("pending-short").disabled = value;
+  $("pending-filter").inert = $("pending-notice").inert = value;
+  $("manage-confirmation-rules").disabled = value;
+}
 
 function selectTab(name) {
   for (const kind of ["purpose", "category"]) {
@@ -13,84 +24,213 @@ function selectTab(name) {
     $(`${kind}-tab`).setAttribute("aria-selected", String(active)); $(`${kind}-tab`).tabIndex = active ? 0 : -1;
     $(`${kind}-panel`).hidden = !active;
   }
-  const url = new URL(location.href); url.searchParams.set("tab", name); history.replaceState({}, "", url);
+  const url = new URL(location.href); url.searchParams.delete("start"); url.searchParams.delete("end"); url.searchParams.set("tab", name); history.replaceState({}, "", url);
 }
 
-async function confirm(group, button) {
-  button.disabled = true;
-  const dialog = node("dialog", undefined, "confirmation-dialog"), head = node("div", undefined, "dialog-head"), close = node("button", "关闭");
-  const title = group.website || appName(group.app_name);
-  head.append(node("h2", `确认用途 · ${title}`), close); dialog.append(head);
-  const body = node("div", "正在读取这一组的记录…"); dialog.append(body); document.body.append(dialog);
-  close.onclick = () => dialog.close(); dialog.onclose = () => dialog.remove(); dialog.showModal();
-  try {
-    const query = new URLSearchParams({start: $("pending-start").value, end: $("pending-end").value,
-      source: group.source, app: group.app, website: group.website, limit: 1000});
-    const data = await contextRequest(`/api/activity-context/pending/events?${query}`);
-    if (!dialog.isConnected) return;
-    body.replaceChildren();
-    if (!data.items.length) { body.append(node("p", "这一组的记录已经变化，请关闭后刷新。")); return; }
-    body.append(node("p", `${data.total_events} 条待确认记录 · 来自当前日期范围`),
-      node("p", "归属按整条来源记录保存，跨午夜的记录可能同时更新相邻日期。", "context-help"));
-    if (data.total_events > data.items.length) body.append(node("p", `本次选择最近 ${data.items.length} 条，其余可继续处理；保存自动规则时会先预览全部历史的影响。`, "context-help"));
-    const samples = node("details", undefined, "context-explanation"); samples.append(node("summary", "看看这一组的记录"));
-    for (const item of data.items.slice(0, 6)) samples.append(node("p", item.title || item.app));
-    body.append(samples);
-    const editor = await createContextEditor({events: data.items}, async message => {
-      dialog.close(); $("pending-notice").textContent = message; $("pending-notice").hidden = false;
-      offset = 0; await load();
-    }, {batch: true});
-    if (dialog.isConnected) body.append(editor);
-  } catch (error) { if (dialog.isConnected) body.replaceChildren(node("p", error.message, "error")); }
-  finally { button.disabled = false; }
-}
-
-function render(data) {
-  const root = $("pending-groups"); root.replaceChildren();
-  if (!data.items.length) {
-    const empty = node("div", undefined, "project-empty");
-    empty.append(node("h2", data.groups ? "这一页没有记录" : "这个范围没有待确认的用途"),
-      node("p", $("pending-search").value.trim() ? "试试其他应用或网站，或扩大日期范围。" : "已有明确用途的活动会自动从这里移出。日常活动可以不关联项目。"));
-    root.append(empty);
-  }
-  for (const group of data.items) {
-    const row = node("article", undefined, "pending-group"), info = node("div", undefined, "pending-info"),
-      title = group.website || appName(group.app_name), facts = node("div", undefined, "pending-facts"), button = node("button", "确认用途", "primary");
-    info.append(node("h2", title), node("p", group.browser ? `${appName(group.app_name)} · ${group.website ? "按网站分组" : "未获得网页地址，可按标题确认"}` : `${group.app_name} · 按应用分组`, "pending-meta"));
-    if (group.sample_titles.length) info.append(node("p", group.sample_titles.join(" · "), "pending-sample"));
-    facts.append(node("strong", duration(group.active_seconds)), node("small", `${group.sessions} 个片段 · ${group.days} 天有记录`));
-    button.type = "button"; button.onclick = () => confirm(group, button); row.append(info, facts, button); root.append(row);
-  }
-  $("pending-time").textContent = duration(data.active_seconds); $("pending-count").textContent = data.groups;
-  $("pending-page-count").textContent = data.items.length; groups = data.groups;
-  $("pending-prev").disabled = offset === 0; $("pending-next").disabled = offset + pageSize >= groups;
-  $("pending-page").textContent = groups ? `${offset + 1}–${offset + data.items.length} / ${groups} 组` : "0 组";
-}
-
-async function load() {
+// Re-read from the top and skip previously shown identities. Deleting a group
+// shifts SQL offsets, so a page number alone would silently skip activities.
+async function load(more = false, includeShort = false) {
+  if (busy) return;
   const current = ++ticket;
-  $("pending-apply").disabled = true; $("pending-error").hidden = true; $("pending-coverage").textContent = "正在读取待确认活动…";
+  const search = more ? round.search : $("pending-search").value.trim();
+  const seen = more ? new Set([...round.seen, ...round.items.map(key)]) : new Set();
+  const showShort = Boolean(search) || includeShort;
+  const items = [];
+  let offset = 0, short = false;
+  $("pending-error").hidden = true;
+  $("pending-coverage").textContent = "正在读取待确认活动…";
+  setBusy(true);
   try {
-    const data = await contextRequest(`/api/activity-context/pending?${params()}`);
-    if (current !== ticket) return;
-    render(data); $("pending-coverage").textContent = `${data.start} — ${data.end} · 用途待确认的活动按时间排列。`;
-    const url = new URL(location.href); url.searchParams.set("start", data.start); url.searchParams.set("end", data.end); history.replaceState({}, "", url);
+    do {
+      const params = new URLSearchParams({search, offset, limit: Math.min(100, seen.size + size + 1)});
+      const data = await contextRequest(endpoint + "?" + params);
+      if (current !== ticket) return;
+      for (const item of data.items) {
+        if (!showShort && item.active_seconds < 60) { short = true; break; }
+        if (!seen.has(key(item))) items.push(item);
+      }
+      offset += data.items.length;
+      if (short || !data.items.length || offset >= data.groups) break;
+    } while (items.length <= size);
+    round = {items: items.slice(0, size), seen, search, showShort, short, more: items.length > size, count: Math.min(items.length, size)};
+    render();
   } catch (error) {
-    if (current === ticket) { $("pending-error").textContent = error.message; $("pending-error").hidden = false;
-      $("pending-coverage").textContent = "查询未完成，下方如有记录仍为上一次结果。"; }
-  } finally { if (current === ticket) $("pending-apply").disabled = false; }
+    if (current === ticket) {
+      $("pending-coverage").textContent = "读取失败，请重试。";
+      showError(error);
+    }
+  } finally {
+    if (current === ticket) setBusy(false);
+  }
 }
 
-function preset(name, refresh = true) {
-  const range = presetDates(name); $("pending-start").value = range.start; $("pending-end").value = range.end;
-  document.querySelectorAll("[data-pending-range]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.pendingRange === name)));
-  if (refresh) { offset = 0; load(); }
+function showError(error) {
+  $("pending-error").textContent = error.message;
+  $("pending-error").hidden = false;
 }
-$("pending-range").onsubmit = event => { event.preventDefault(); offset = 0;
-  document.querySelectorAll("[data-pending-range]").forEach(button => button.setAttribute("aria-pressed", "false")); load(); };
-document.querySelectorAll("[data-pending-range]").forEach(button => { button.onclick = () => preset(button.dataset.pendingRange); });
-$("pending-prev").onclick = () => { offset = Math.max(0, offset - pageSize); load(); };
-$("pending-next").onclick = () => { if (offset + pageSize < groups) { offset += pageSize; load(); } };
+
+function render() {
+  const root = $("pending-groups");
+  root.replaceChildren();
+  const done = round.count - round.items.length;
+  $("pending-coverage").textContent = round.count ? "本轮已完成 " + done + " / " + round.count + " 组" : "";
+  if (!round.items.length) {
+    const message = done ? "这一轮已完成" : round.search ? "没有匹配的活动"
+      : round.short ? "只剩不足 1 分钟的活动" : "暂无待确认的用途";
+    root.append(node("h2", message, "pending-empty"));
+  }
+  for (const group of round.items) {
+    const row = node("article", undefined, "pending-group");
+    const info = node("div", undefined, "pending-info");
+    const source = ({windows: "内置采集", activitywatch: "ActivityWatch"})[group.source] || group.source;
+    const meta = [dates(group), group.website && appName(group.app_name), source].filter(Boolean);
+    info.append(node("h2", nameOf(group)), node("p", meta.join(" · "), "pending-meta"));
+    if (group.sample_titles[0] && group.sample_titles[0] !== nameOf(group)) {
+      info.append(node("p", group.sample_titles[0], "pending-sample"));
+    }
+    const button = node("button", "确认用途", "primary");
+    button.onclick = () => confirm(group);
+    row.append(info, node("strong", duration(group.active_seconds)), button);
+    if (group.days > 1) row.append(breakdown(group));
+    root.append(row);
+  }
+  $("pending-next").hidden = !round.more && !round.seen.size;
+  $("pending-next").textContent = round.more ? "查看更多" : "回到第一轮";
+  $("pending-short").hidden = Boolean(round.search) || (!round.short && !round.showShort);
+  $("pending-short").setAttribute("aria-pressed", String(round.showShort));
+  $("pending-short").textContent = (round.showShort ? "收起" : "显示") + "不足 1 分钟的活动";
+}
+
+function breakdown(group) {
+  const details = node("details", undefined, "pending-breakdown");
+  const days = node("div", undefined, "pending-days");
+  details.append(node("summary", "按天确认"), days);
+  details.ontoggle = async () => {
+    if (!details.open || days.childElementCount) return;
+    days.textContent = "正在读取…";
+    try {
+      const values = await contextRequest(endpoint + "/days?" + key(group));
+      days.textContent = values.length ? "" : "这些记录已处理。";
+      for (const value of values) {
+        const row = node("div", undefined, "pending-day"), button = node("button", "确认当天");
+        button.onclick = () => confirm(group, value.day);
+        row.append(node("span", value.day + " · " + duration(value.active_seconds)), button);
+        days.append(row);
+      }
+    } catch (error) { days.textContent = error.message; }
+  };
+  return details;
+}
+
+async function confirm(group, day) {
+  if (busy) return;
+  const dialog = node("dialog", undefined, "confirmation-dialog");
+  const head = node("div", undefined, "dialog-head"), close = node("button", "关闭");
+  const title = node("h2", "确认用途 · " + nameOf(group));
+  title.id = "purpose-title";
+  dialog.setAttribute("aria-labelledby", title.id);
+  head.append(title, close);
+  const state = node("p", "正在读取…", "pending-state");
+  state.setAttribute("role", "status");
+  dialog.append(head, state);
+  document.body.append(dialog);
+  close.onclick = () => dialog.close();
+  dialog.oncancel = event => { if (close.disabled) event.preventDefault(); };
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+  try {
+    const query = new URLSearchParams(key(group));
+    if (day) { query.set("start", day); query.set("end", day); }
+    const data = await contextRequest(endpoint + "/events?" + query);
+    if (!dialog.open) return;
+    if (!data.items.length) { state.textContent = "这组记录已变化，请刷新页面。"; return; }
+    const partial = data.total_events > data.items.length;
+    const count = partial ? "仅处理最近 " + data.items.length + " 条，共 " + data.total_events + " 条" : data.items.length + " 条";
+    dialog.append(node("p", (day || dates(group)) + " · " + count, "pending-when"));
+    if (day && data.items.some(item => {
+      const localDate = value => new Date(Date.parse(value) + 8 * 3600000).toISOString().slice(0, 10);
+      return localDate(item.start_time) !== day || localDate(item.end_time) !== day;
+    })) dialog.append(node("p", "跨午夜的记录会整条确认。", "pending-meta"));
+    const choices = node("fieldset", undefined, "purpose-choices");
+    choices.setAttribute("aria-label", "选择用途并保存");
+    for (const [purpose, label] of Object.entries(purposeLabels)) {
+      if (purpose === "unknown") continue;
+      const button = node("button", label, "purpose-" + purpose);
+      button.onclick = async () => {
+        if (choices.disabled) return;
+        choices.disabled = close.disabled = true;
+        state.textContent = "正在保存…";
+        let result;
+        try {
+          result = await contextRequest("/api/events/context", {method: "PUT",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({event_ids: data.items.map(item => item.id), purpose, pending_only: true})});
+        } catch (error) {
+          state.textContent = error.message;
+          choices.disabled = close.disabled = false;
+          return;
+        }
+        dialog.close();
+        saved(group, day, partial, label, result.change_id);
+      };
+      choices.append(button);
+    }
+    dialog.append(choices);
+    const titles = [...new Set(data.items.map(item => item.title).filter(Boolean))].slice(0, 6);
+    if (titles.length) {
+      const details = node("details");
+      details.append(node("summary", "查看示例"), ...titles.map(value => node("p", value)));
+      dialog.append(details);
+    }
+    state.textContent = "点击分类即可保存";
+  } catch (error) { state.textContent = error.message; }
+}
+
+async function saved(group, day, partial, label, changeId) {
+  const previous = round, current = ++ticket;
+  const notice = $("pending-notice");
+  notice.hidden = $("pending-error").hidden = true;
+  const undo = node("button", "撤销");
+  notice.replaceChildren(node("span", nameOf(group) + (day ? " · " + day : "") + " 已归为「" + label + "」"));
+  notice.hidden = false;
+  if (changeId) notice.append(undo);
+  undo.onclick = async () => {
+    if (busy) return;
+    setBusy(true);
+    ++ticket;
+    try {
+      await contextRequest("/api/activity-context/changes/" + changeId + "/undo", {method: "POST"});
+      notice.textContent = "已撤销本次确认";
+      $("pending-error").hidden = true;
+      round = previous;
+      $("pending-search").value = round.search;
+      render();
+    } catch (error) { showError(error); }
+    finally { setBusy(false); }
+  };
+  let updated;
+  if (day || partial) {
+    setBusy(true);
+    try {
+      const days = await contextRequest(endpoint + "/days?" + key(group));
+      if (days.length) updated = {...group, days: days.length, first_day: days.at(-1).day,
+        last_day: days[0].day, active_seconds: days.reduce((sum, item) => sum + item.active_seconds, 0),
+        sample_titles: []};
+    } catch {
+      if (current === ticket) showError(new Error("已保存，剩余日期读取失败，请刷新页面。"));
+      return;
+    } finally { setBusy(false); }
+  }
+  if (current !== ticket) return;
+  round = {...previous, items: previous.items.map(item => item === group ? updated : item).filter(Boolean)};
+  render();
+  if (changeId) undo.focus({preventScroll: true});
+}
+
+$("pending-filter").onsubmit = event => { event.preventDefault(); load(); };
+$("pending-search").oninput = () => { if (!$("pending-search").value) load(); };
+$("pending-next").onclick = () => load(round.more, round.showShort);
+$("pending-short").onclick = () => load(!round.showShort, !round.showShort);
 for (const name of ["purpose", "category"]) {
   $(`${name}-tab`).onclick = () => selectTab(name);
   $(`${name}-tab`).onkeydown = event => {
@@ -101,10 +241,6 @@ for (const name of ["purpose", "category"]) {
   };
 }
 $("manage-confirmation-rules").onclick = openContextRules;
-document.addEventListener("leisurelog:changed", () => { offset = 0; load(); });
-preset("month", false);
-if (initial.get("start") && initial.get("end")) {
-  $("pending-start").value = initial.get("start"); $("pending-end").value = initial.get("end");
-  document.querySelectorAll("[data-pending-range]").forEach(button => button.setAttribute("aria-pressed", "false"));
-}
-selectTab(initial.get("tab") === "category" ? "category" : "purpose"); load();
+document.addEventListener("leisurelog:changed", () => { $("pending-notice").hidden = true; load(); });
+selectTab(initial.get("tab") === "category" ? "category" : "purpose");
+load();

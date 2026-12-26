@@ -113,9 +113,12 @@ class ActivityContextService:
         }
 
     def attribute(
-        self, event_ids, assignments, remember_scope=None, match_text=None, preview_token=None
+        self, event_ids, assignments, remember_scope=None, match_text=None, preview_token=None,
+        *, pending_only=False,
     ):
         selected = self._selected(event_ids, assignments)
+        if pending_only and any(event.context.purpose != "unknown" for event in selected):
+            raise DecisionChanged("Selected purposes have already changed")
         if preview_token is not None:
             if (
                 not remember_scope

@@ -4,6 +4,10 @@ from leisurelog.domain.learned_rules import is_browser
 
 
 def validate_range(start, end):
+    if start is None and end is None:
+        return
+    if start is None or end is None:
+        raise ValueError("Provide both dates or omit both")
     if end < start or (end - start).days >= 3660:
         raise ValueError("Date range must be ordered and at most 3660 days")
 

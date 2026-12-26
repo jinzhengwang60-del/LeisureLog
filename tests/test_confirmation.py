@@ -438,3 +438,46 @@ def test_pending_range_validation(app_context, endpoint):
     params = {**RANGE, "source": "aw", "app": "code.exe"}
     for values in [{"end": "2026-09-28"}, {"limit": 0}, {"limit": 1001}, {"end": "9999-12-31"}]:
         assert client.get(endpoint, params={**params, **values}).status_code == 422
+
+
+def test_inbox_all_history_day_selection_and_stale_save(app_context):
+    client, _, payloads, _, _ = app_context
+    payloads.clear()
+    add(payloads, 1, 0, "Code.exe", "first", 100)
+    add(payloads, 2, 2 * 86400, "CODE.exe", "second", 80)
+    add(payloads, 3, 2 * 86400 + 100, "brief.exe", "short", 20)
+    client.post(
+        "/api/sync/activitywatch",
+        json={**WINDOW, "end": (START + timedelta(days=3)).isoformat()},
+    ).raise_for_status()
+    path = "/api/activity-context/pending"
+    data = client.get(path, params={"limit": 1}).json()
+    assert data["groups"] == 2
+    group = data["items"][0]
+    assert (group["first_day"], group["last_day"], group["days"]) == ("2026-09-29", "2026-10-01", 2)
+    assert client.get(path, params={"offset": 1}).json()["items"][0]["active_seconds"] == 20
+    key = {field: group[field] for field in ("source", "app", "website")}
+    days = client.get(path + "/days", params=key).json()
+    assert days == [
+        {"day": "2026-10-01", "active_seconds": 80},
+        {"day": "2026-09-29", "active_seconds": 100},
+    ]
+    assert client.get(path + "/events", params=key).json()["total_events"] == 2
+    rows = client.get(path + "/events", params={**key, **RANGE}).json()
+    assert rows["total_events"] == 1
+    event_id = rows["items"][0]["id"]
+    project = create_project(client)
+    attribute(client, [event_id], project_id=project["id"])
+    body = {"event_ids": [event_id], "purpose": "study", "pending_only": True}
+    saved = client.put("/api/events/context", json=body).json()
+    conflict = client.put("/api/events/context", json={**body, "purpose": "work"})
+    assert conflict.status_code == 409
+    item = next(e for e in events(client) if e["id"] == event_id)
+    assert item["context"]["purpose"] == "study"
+    assert item["context"]["project_id"] == project["id"]
+    assert client.get("/api/activity-context/rules").json() == []
+    assert client.get(path + "/days", params=key).json() == days[:1]
+    client.post(f"/api/activity-context/changes/{saved['change_id']}/undo").raise_for_status()
+    assert client.get(path + "/days", params=key).json() == days
+    for endpoint in (path, path + "/events"):
+        assert client.get(endpoint, params={**key, "start": RANGE["start"]}).status_code == 422
