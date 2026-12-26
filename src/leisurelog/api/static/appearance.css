@@ -37,7 +37,19 @@
 .preview-terminal .preview-table{left:10%;right:10%;top:65%;bottom:12%;border-top:6px solid #000080;background:repeating-linear-gradient(0deg,#fff 0 6px,#e4e4e4 6px 7px)}
 .preview-sunny{background:#d5e8f8;border-radius:10px}
 .preview-sunny .preview-nav{left:7%;right:7%;top:6%;height:10%;background:#ffffffd9;border-radius:9px}
-.preview-sunny .preview-heading{left:7%;right:7%;top:21%;height:40%;background:url("/static/sunny-afternoon.png") center/cover no-repeat;border-radius:8px}
+.preview-sunny .preview-heading{left:7%;right:7%;top:21%;height:40%;background:var(--cover-image,url("/static/sunny-afternoon.png")) var(--cover-position,50%) var(--cover-position,50%)/cover no-repeat;border-radius:8px}
+.cover-settings{display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:18px;border:1px solid var(--rule-strong);padding:14px;margin:0 0 14px;border-radius:var(--radius);background:var(--sheet)}
+.cover-settings[hidden],.cover-settings [hidden],.cover-status:empty{display:none}
+.cover-preview{display:flex;align-items:center;aspect-ratio:4.5/1;border-radius:10px;overflow:hidden;background:var(--photo-veil,var(--scene-veil)),var(--cover-image,url("/static/sunny-afternoon.png")) var(--cover-position,50%) var(--cover-position,50%)/cover no-repeat,var(--accent-soft)}
+.cover-preview strong{font-size:16px;margin-left:6%;color:var(--ink)}
+.cover-controls{min-width:0;display:grid;gap:8px}
+.cover-actions,.cover-position{display:flex;gap:10px;align-items:center;font-size:13px}
+.cover-actions{flex-wrap:wrap}
+.cover-actions button{min-height:34px;font-size:13px;padding:5px 14px}
+.cover-position input[type=range]{padding:0;min-width:0;flex:1;min-height:20px;accent-color:var(--accent);cursor:pointer}
+.cover-controls small{font-size:12px;color:var(--muted);line-height:1.5}
+.cover-controls .cover-status{color:var(--link)}
+@media(max-width:760px){.cover-settings{grid-template-columns:1fr;gap:12px}}
 .preview-sunny .preview-heading::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#f7fbfff2 0 30%,#f7fbff00 60%);border-radius:8px}
 .preview-sunny .preview-heading::after{content:"";position:absolute;left:8%;top:30%;width:30%;height:14%;background:#203752;border-radius:2px}
 .preview-sunny .preview-metrics{left:7%;right:7%;top:66%;height:13%;background:repeating-linear-gradient(90deg,#ffffffd9 0 23%,transparent 23% 25.7%);border-radius:5px}

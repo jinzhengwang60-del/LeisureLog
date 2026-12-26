@@ -6,7 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const staticRoot = path.join(__dirname, '../../src/leisurelog/api/static');
 const bootstrap = fs.readFileSync(path.join(staticRoot, 'appearance-init.js'), 'utf8');
-const controller = fs.readFileSync(path.join(staticRoot, 'theme.js'), 'utf8');
+const coverSource = fs.readFileSync(path.join(staticRoot, 'cover.js'), 'utf8').replace(/^export /gm, '');
+const controller = coverSource + '\n' + fs.readFileSync(path.join(staticRoot, 'theme.js'), 'utf8')
+  .replace(/^import .*$/gm, '');
 const KEY = 'leisurelog:appearance';
 
 class Element {
@@ -32,11 +34,17 @@ function setup({stored = {}, blocked = false, blockedWrite = false, dark = false
     const node = new Element(); node.value = value; return node;
   });
   const closes = [new Element(), new Element()];
+  const panel = new Element();
+  const controls = new Map();
+  panel.querySelector = selector => {
+    if (!controls.has(selector)) controls.set(selector, new Element());
+    return controls.get(selector);
+  };
   const dialog = new Element();
   dialog.showModal = () => { dialog.open = true; };
   dialog.close = () => { dialog.open = false; dialog.fire('close'); };
   dialog.querySelector = selector => selector === '[name=appearance-motion]' ? motionToggle
-    : selector === '.motion-hint' ? motionHint : message;
+    : selector === '.motion-hint' ? motionHint : selector === '.cover-settings' ? panel : message;
   dialog.querySelectorAll = selector => selector === '[data-skin]' ? options
     : selector === '[name=appearance-mode]' ? radios : closes;
   const links = [new Element()]; links[0].id = 'skin-stylesheet';
@@ -48,6 +56,7 @@ function setup({stored = {}, blocked = false, blockedWrite = false, dark = false
   window.setTimeout = () => 1; window.clearTimeout = () => {};
   const document = {
     documentElement: root,
+    querySelector: () => null,
     getElementById: id => id === 'theme-toggle' ? button : links.find(l => l.id === id && !l.removed),
     createElement: type => {
       if (type === 'dialog') return dialog;
@@ -66,10 +75,18 @@ function setup({stored = {}, blocked = false, blockedWrite = false, dark = false
   vm.runInContext(bootstrap, context);
   window.LeisureAppearance.initializeSkin(links[0]);
   if (ui) vm.runInContext(controller, context);
-  return {window, appearance: window.LeisureAppearance, root, links, nodes, store, options, radios, button, dialog, message, system, motionToggle};
+  return {window, appearance: window.LeisureAppearance, panel, root, links, nodes, store, options, radios, button, dialog, message, system, motionToggle};
 }
 const plain = value => JSON.parse(JSON.stringify(value));
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('existing sunny preference opens the renamed custom cover controls only for this style', async () => {
+  const env = setup({ui:true, stored:{[KEY]:JSON.stringify({style:'sunny',mode:'light'})}});
+  assert.equal(env.button.span.textContent, '界面风格 · 自定义封面');
+  assert.equal(env.panel.hidden, false);
+  env.options[0].fire('click'); await flush(); env.nodes[0].onload(); await flush();
+  assert.equal(env.panel.hidden, true);
+});
 
 test('default, legacy mode, valid skin and malformed JSON are safe before paint', () => {
   assert.deepEqual(plain(setup().appearance.current), {style:'sticker', mode:'system'});

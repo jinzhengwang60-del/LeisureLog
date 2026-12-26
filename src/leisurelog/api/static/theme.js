@@ -1,4 +1,6 @@
 // Appearance UI is independent of activity rendering and never touches the API.
+import {mountCover} from "./cover.js?v=1";
+
 const appearance = window.LeisureAppearance;
 const button = document.getElementById("theme-toggle");
 const MODES = {system: "跟随系统", light: "浅色", dark: "深色"};
@@ -6,7 +8,7 @@ const DESCRIPTIONS = {
   sticker: "奶油点阵纸 · 手写标题 · 便利贴与纸胶带",
   minimal: "暖白纸色 · 一种强调色 · 大号数字 · 颜色只留给分类",
   terminal: "Windows 98 · 宋体与立体边框 · 资源管理器列表 · 任务栏",
-  sunny: "窗边插画铺满页头 · 随真实时间变换晨昏 · 毛玻璃卡片",
+  sunny: "用自己的图片装饰页头 · 毛玻璃卡片",
   editorial: "报头与双线 · Georgia 旧式数字 · 左栏要目 · 斜体注释",
   arcade: "PICO-8 十六色 · 扫描线屏幕 · 按键手感 · 高分榜",
 };
@@ -33,6 +35,19 @@ if (button && appearance) {
           <span class="skin-selected">使用这套</span>
         </button>`).join("")}
     </div>
+    <section class="cover-settings" aria-label="自定义封面" hidden>
+      <div class="cover-preview" aria-label="页头预览" role="img"><strong>LeisureLog</strong></div>
+      <div class="cover-controls">
+        <div class="cover-actions">
+          <input type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <button type="button" class="primary" data-pick>选择图片</button>
+          <button type="button" data-reset hidden>恢复默认</button>
+        </div>
+        <label class="cover-position" hidden>图片位置<input type="range" min="0" max="100" value="50"></label>
+        <small>JPG、PNG 或 WebP，最大 20 MB。仅保存在当前浏览器。</small>
+        <small class="cover-status" role="status"></small>
+      </div>
+    </section>
     <fieldset class="appearance-modes"><legend>明暗模式</legend>
       ${Object.entries(MODES).map(([mode, name]) => `<label><input type="radio" name="appearance-mode" value="${mode}">${name}</label>`).join("")}
     </fieldset>
@@ -44,12 +59,15 @@ if (button && appearance) {
     <div class="appearance-footer"><span>只保存界面偏好，活动记录和筛选保持原样。</span>
       <button type="button" class="primary" data-close>完成</button></div>`;
   document.body.append(dialog);
+  const coverPanel = dialog.querySelector(".cover-settings");
+  const cover = mountCover(coverPanel);
   const message = dialog.querySelector(".appearance-message");
   const motionToggle = dialog.querySelector("[name=appearance-motion]");
   let queue = Promise.resolve();
   let busy = false;
   function render() {
     const preference = appearance.current;
+    cover(preference.style === "sunny");
     button.querySelector("span").textContent = `界面风格 · ${appearance.SKINS[preference.style].name}`;
     button.title = "切换整套界面风格与明暗模式";
     button.setAttribute("aria-label", `界面风格：${appearance.SKINS[preference.style].name}`);
@@ -113,7 +131,13 @@ if (button && appearance) {
           } catch { message.textContent = "已应用。本浏览器不允许保存偏好，刷新后可能恢复默认。"; }
         } else message.textContent = "已同步其他页面的界面选择。";
       } catch (error) { message.textContent = error.message; }
-      finally { busy = false; render(); }
+      finally {
+        busy = false;
+        render();
+        if (dialog.open && persist && !coverPanel.hidden) {
+          coverPanel.scrollIntoView({block: "nearest"});
+        }
+      }
     });
   }
   button.addEventListener("click", () => { render(); dialog.showModal(); });
